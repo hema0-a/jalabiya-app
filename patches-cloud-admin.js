@@ -53,7 +53,11 @@
             }
           }
         }
-      } catch (e) { return; }
+      } catch (e) {
+        // فحص الأمان ماقدرش يتم (غالبًا الإنترنت ضعيف) — مانرفعش دلوقتي، بس نفتكر إن فيه رفع معلّق يتعاد بعدين
+        try { cloudPushDeferred = true; } catch (_) { /* تجاهل */ }
+        return;
+      }
 
       var r = await origPushToCloud.apply(this, arguments);
       if (typeof scheduleDailyCloudBackup === 'function') {

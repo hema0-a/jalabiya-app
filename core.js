@@ -324,6 +324,10 @@ function scheduleFirebaseRetry(){
 window.addEventListener('online', function(){
   firebaseRetryCount = 0;
   if(cloudStatus==='error' && typeof firebase==='undefined' && db && db.cloudSync && db.cloudSync.enabled) initCloudSync();
+  if(cloudInitialSyncDone) flushDeferredCloudPush();
+});
+document.addEventListener('visibilitychange', function(){
+  if(!document.hidden && cloudInitialSyncDone) flushDeferredCloudPush();
 });
 function flushDeferredCloudPush(){
   if(cloudPushDeferred){ cloudPushDeferred = false; scheduleCloudPush(); }
@@ -375,6 +379,7 @@ async function pushToCloud(){
     if(cloudPushWaitRetries > 20){
       // اتأخرنا أكتر من كفاية (فيه مشكلة اتصال مستمرة) — بنوقف المحاولة دلوقتي
       // بدل ما نلف لوب لا نهائي؛ أي تعديل جديد (saveDB) هيعيد المحاولة تلقائي
+      cloudPushDeferred = true; // ونفتكر إن فيه رفع معلّق: يتبعت أول ما يوصل تأكيد السيرفر أو يرجع النت أو الصفحة ترجع للواجهة
       cloudStatusChanged();
       return;
     }
@@ -484,10 +489,14 @@ function initCloudSync(){
     if(cloudUnsub) cloudUnsub();
     cloudUnsub = cloudDb.collection('workshops').doc(db.cloudSync.syncId).onSnapshot(
       snap=>{
-        cloudStatus='online';
-        if(!snap.exists){ cloudInitialSyncDone = true; flushDeferredCloudPush(); cloudStatusChanged(); return; }
+        // [أمان أجهزة متعددة + إنترنت ضعيف] Firestore (مع enablePersistence) بيرجّع أول لقطة غالبًا من الكاش المحلي
+        // (fromCache) قبل ما يوصل للسيرفر — ودي مش «تأكيد حقيقي من السحابة» (ممكن تكون قديمة، وجهاز تاني عدّل بعدها).
+        // دمج بيانات جاية منها آمن (دمج عنصر بعنصر)، لكن الرفع مايتسمحش إلا بعد لقطة من السيرفر نفسه.
+        const fromCache = !!(snap.metadata && snap.metadata.fromCache);
+        cloudStatus = fromCache ? 'connecting' : 'online';
+        if(!snap.exists){ if(!fromCache){ cloudInitialSyncDone = true; flushDeferredCloudPush(); } cloudStatusChanged(); return; }
         const remote = snap.data();
-        if(!remote || typeof remote.updatedAt!=='number'){ cloudInitialSyncDone = true; flushDeferredCloudPush(); cloudStatusChanged(); return; }
+        if(!remote || typeof remote.updatedAt!=='number'){ if(!fromCache){ cloudInitialSyncDone = true; flushDeferredCloudPush(); } cloudStatusChanged(); return; }
         if(remote.updatedAt > (Number(db.updatedAt)||0)){
           // قبل ما ندمج بيانات جهاز تاني مع بيانات الجهاز ده (تعارض)، ناخد
           // نسخة احتياطية محلية من بيانات الجهاز ده الحالية أولًا — شبكة أمان
@@ -515,6 +524,8 @@ function initCloudSync(){
         }
         // دلوقتي مؤكد إن db المحلية (سواء فضلت زي ما هي أو اتحدثت من فوق) متزامنة
         // فعليًا مع آخر حالة معروفة من السحابة — آمن نسمح بالرفع بعد كده
+        // (لقطة الكاش مش تأكيد: نستنى لقطة السيرفر)
+        if(fromCache){ cloudStatusChanged(); return; }
         cloudInitialSyncDone = true;
         flushDeferredCloudPush();
         markSyncedNow();
