@@ -278,6 +278,57 @@ let cloudPendingChangesCount = 0; // عدد التعديلات اللي اتعم
 let cloudConsecutiveFailures = 0; // عدد مرات فشل الرفع المتتالية
 let cloudLastError = null; // نص آخر خطأ حصل في المزامنة، عشان يتعرض للمستخدم
 
+/* [تحسين سرعة على الإنترنت الضعيف] مكتبات Firebase (~٦٠٠KB من gstatic) كانت بتتحمّل بوسوم <script> متزامنة قبل core.js —
+   يعني التطبيق كله (القفل والقوائم) بيستنّاها، وعلى إشارة ضعيفة بيفضل جامد. دلوقتي بتتحمّل في الخلفية وبس لو
+   المزامنة السحابية متفعّلة (ومكتبة الإشعارات وقت تفعيلها بس). التطبيق بيشتغل فورًا من البيانات المحلية. */
+const FIREBASE_CDN = 'https://www.gstatic.com/firebasejs/10.13.0/';
+let firebaseLibsPromise = null, firebaseMessagingPromise = null;
+let firebaseInitQueued = false, firebaseRetryTimer = null, firebaseRetryCount = 0;
+let FIREBASE_RETRY_MS = 30000;
+let cloudPushDeferred = false; // تعديل حصل قبل ما مكتبة السحابة تجهز — بيتبعت بعد أول تأكيد من السحابة (الأمان القديم كما هو)
+
+function loadExternalScript(src){
+  return new Promise(function(resolve, reject){
+    const s = document.createElement('script');
+    s.src = src; s.async = true;
+    s.onload = function(){ resolve(); };
+    s.onerror = function(){ s.remove(); reject(new Error('تعذّر تحميل '+src)); };
+    document.head.appendChild(s);
+  });
+}
+// withMessaging=true بس وقت تفعيل الإشعارات. بيرجّع Promise<boolean> ومابيرميش أبدًا.
+function loadFirebaseLibs(withMessaging){
+  if(!firebaseLibsPromise){
+    const ready = (typeof firebase!=='undefined' && firebase.firestore);
+    firebaseLibsPromise = (ready ? Promise.resolve()
+      : loadExternalScript(FIREBASE_CDN+'firebase-app-compat.js').then(function(){ return loadExternalScript(FIREBASE_CDN+'firebase-firestore-compat.js'); }))
+      .then(function(){ return true; })
+      .catch(function(e){ console.warn('[firebase] تحميل المكتبة فشل:', e); firebaseLibsPromise = null; return false; });
+  }
+  return firebaseLibsPromise.then(function(ok){
+    if(!ok || !withMessaging) return ok;
+    if(typeof firebase!=='undefined' && firebase.messaging) return true;
+    if(!firebaseMessagingPromise){
+      firebaseMessagingPromise = loadExternalScript(FIREBASE_CDN+'firebase-messaging-compat.js')
+        .then(function(){ return true; })
+        .catch(function(e){ console.warn('[firebase] مكتبة الإشعارات فشلت:', e); firebaseMessagingPromise = null; return false; });
+    }
+    return firebaseMessagingPromise;
+  });
+}
+function scheduleFirebaseRetry(){
+  if(firebaseRetryTimer || firebaseRetryCount >= 10) return;
+  firebaseRetryCount++;
+  firebaseRetryTimer = setTimeout(function(){ firebaseRetryTimer = null; initCloudSync(); }, FIREBASE_RETRY_MS);
+}
+window.addEventListener('online', function(){
+  firebaseRetryCount = 0;
+  if(cloudStatus==='error' && typeof firebase==='undefined' && db && db.cloudSync && db.cloudSync.enabled) initCloudSync();
+});
+function flushDeferredCloudPush(){
+  if(cloudPushDeferred){ cloudPushDeferred = false; scheduleCloudPush(); }
+}
+
 // يسجّل إن المزامنة نجحت دلوقتي (ويحفظها محليًا عشان تفضل ظاهرة بعد إعادة فتح التطبيق)
 function markSyncedNow(){
   lastSuccessfulSyncAt = Date.now();
@@ -308,7 +359,8 @@ function cloudStatusChanged(){
 
 // يبعت نسخة db الحالية للسحابة بعد فترة هدوء قصيرة من آخر تعديل (عشان منبعتش مع كل ضغطة زرار)
 function scheduleCloudPush(){
-  if(!db || !db.cloudSync || !db.cloudSync.enabled || !cloudDb || cloudApplyingRemote) return;
+  if(!db || !db.cloudSync || !db.cloudSync.enabled || cloudApplyingRemote) return;
+  if(!cloudDb){ cloudPushDeferred = true; return; } // مكتبة السحابة لسه بتتحمّل: بنفتكر إن فيه تعديل ينتظر
   clearTimeout(cloudPushTimer);
   cloudPushTimer = setTimeout(pushToCloud, 900);
 }
@@ -401,6 +453,22 @@ function initCloudSync(){
     cloudStatusChanged();
     return;
   }
+  // مكتبة Firebase لسه ماتحمّلتش (بتتحمّل في الخلفية) — نحمّلها وبعدين نكمّل من الأول
+  if(typeof firebase==='undefined' || !firebase.firestore){
+    if(firebaseInitQueued) return;
+    firebaseInitQueued = true;
+    cloudStatus='connecting';
+    cloudStatusChanged();
+    loadFirebaseLibs(false).then(function(ok){
+      firebaseInitQueued = false;
+      if(ok && typeof firebase!=='undefined' && firebase.firestore){ firebaseRetryCount = 0; initCloudSync(); return; }
+      cloudStatus='error';
+      cloudLastError = 'تعذّر تحميل مكتبة المزامنة — الإنترنت ضعيف أو مقطوع (هنعيد المحاولة تلقائيًا)';
+      cloudStatusChanged();
+      scheduleFirebaseRetry();
+    });
+    return;
+  }
   // كل محاولة اتصال (بما فيها إعادة الاتصال) لازم تستنى تأكيد جديد من السحابة
   // قبل ما تسمح بأي رفع — منع الكارثة مش مقصور بس على أول ربط
   cloudInitialSyncDone = false;
@@ -417,9 +485,9 @@ function initCloudSync(){
     cloudUnsub = cloudDb.collection('workshops').doc(db.cloudSync.syncId).onSnapshot(
       snap=>{
         cloudStatus='online';
-        if(!snap.exists){ cloudInitialSyncDone = true; cloudStatusChanged(); return; }
+        if(!snap.exists){ cloudInitialSyncDone = true; flushDeferredCloudPush(); cloudStatusChanged(); return; }
         const remote = snap.data();
-        if(!remote || typeof remote.updatedAt!=='number'){ cloudInitialSyncDone = true; cloudStatusChanged(); return; }
+        if(!remote || typeof remote.updatedAt!=='number'){ cloudInitialSyncDone = true; flushDeferredCloudPush(); cloudStatusChanged(); return; }
         if(remote.updatedAt > (Number(db.updatedAt)||0)){
           // قبل ما ندمج بيانات جهاز تاني مع بيانات الجهاز ده (تعارض)، ناخد
           // نسخة احتياطية محلية من بيانات الجهاز ده الحالية أولًا — شبكة أمان
@@ -448,6 +516,7 @@ function initCloudSync(){
         // دلوقتي مؤكد إن db المحلية (سواء فضلت زي ما هي أو اتحدثت من فوق) متزامنة
         // فعليًا مع آخر حالة معروفة من السحابة — آمن نسمح بالرفع بعد كده
         cloudInitialSyncDone = true;
+        flushDeferredCloudPush();
         markSyncedNow();
         cloudStatusChanged();
       },
@@ -761,6 +830,8 @@ async function enablePushNotifications(){
 
     const swUrl = getPushSwUrl();
     const reg = await navigator.serviceWorker.register(swUrl);
+    const libsOk = await loadFirebaseLibs(true);
+    if(!libsOk || typeof firebase==='undefined' || !firebase.messaging){ toast('الإنترنت ضعيف — مقدرناش نحمّل مكتبة الإشعارات. جرّب تاني لما الإشارة تتحسّن'); return; }
     if(!cloudApp){
       cloudApp = (firebase.apps && firebase.apps.length) ? firebase.apps[0] : firebase.initializeApp(db.cloudSync.firebaseConfig);
     }

@@ -82,13 +82,14 @@ input[type="date"] {
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=El+Messiri:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'">
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=El+Messiri:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap"></noscript>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&display=swap" media="print" onload="this.media='all'">
 <!-- خطوط إضافية لميزة "تخصيص الخط" -->
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700&family=Cairo:wght@400;500;600;700&family=Almarai:wght@400;700;800&family=Noto+Kufi+Arabic:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'">
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700&family=Cairo:wght@400;500;600;700&family=Almarai:wght@400;700;800&family=Noto+Kufi+Arabic:wght@400;500;600;700&display=swap"></noscript>
 <style>
 
 /* ===== إضافات ورقّعات CSS (مدمجة) ===== */
-@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&display=swap');
+/* [تحسين سرعة] خط IBM Plex Mono اتنقل من @import (كان بيوقف رسم الصفحة لحد ما يتحمّل) لوسم link غير معطِّل فوق */
 /* ============================================================
    [تم الإصلاح] @import لازم يكون أول سطر في الملف عشان يشتغل فعليًا
    ============================================================ */
@@ -1751,9 +1752,6 @@ html[data-theme="dark"]{ --muted:#BFB6A2; }
 <div class="toast" id="toast"></div>
 
 <!-- Firebase (للمزامنة السحابية بين الأجهزة) -->
-<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-messaging-compat.js"></script>
 
 <!-- ============================================================
      [تراجع عن bundle.js] ملف bundle.js كان كبير جدًا (720KB) وبيفشل
