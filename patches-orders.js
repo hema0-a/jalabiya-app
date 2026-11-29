@@ -72,28 +72,47 @@
   };
 
   var pendingLoyalty = null;
+  // [منتقي العميل] المنطق اتحوّل لدالة تتنده وقت اختيار العميل (مش بس وقت فتح النافذة) — نفس السلوك بالظبط
+  function applyLoyaltyForCustomer(custId) {
+    try {
+      var c = custId ? customerById(custId) : null;
+      if (!c) return;
+      var info = customerLoyaltyInfo(c);
+      if (info.eligible) {
+        var dType = document.getElementById('f_discountType');
+        var dVal = document.getElementById('f_discountValue');
+        if (dType && dVal && dType.value === 'none') {
+          dType.value = 'percent';
+          dVal.value = '10';
+          onDiscountTypeChange();
+          pendingLoyalty = { customerId: c.id, offeredAtDelivered: info.delivered };
+          toast('🎁 العميل مؤهل لخصم ولاء، تم تطبيق 10% تلقائيًا');
+        }
+      }
+    } catch (e) { /* تجاهل */ }
+  }
+  // لو المستخدم غيّر العميل: نشيل خصم الولاء اللي اتحط تلقائيًا (بس لو لسه زي ما اتحط ومااتعدّلش)
+  function clearAutoLoyalty() {
+    try {
+      if (!pendingLoyalty) return;
+      var dType = document.getElementById('f_discountType');
+      var dVal = document.getElementById('f_discountValue');
+      if (dType && dVal && dType.value === 'percent' && String(dVal.value) === '10') {
+        dType.value = 'none';
+        dVal.value = '';
+        onDiscountTypeChange();
+        recalcItemsTotal();
+      }
+      pendingLoyalty = null;
+    } catch (e) { /* تجاهل */ }
+  }
+  window.__loyalty = { apply: applyLoyaltyForCustomer, clear: clearAutoLoyalty };
   var origOOMLoyalty = openOrderModal;
   openOrderModal = function(id, presetCustomerId) {
     var r = origOOMLoyalty.apply(this, arguments);
     if (!id) {
       setTimeout(function() {
-        try {
-          var custId = presetCustomerId || (document.getElementById('f_customer') ? document.getElementById('f_customer').value : '');
-          var c = custId ? customerById(custId) : null;
-          if (!c) return;
-          var info = customerLoyaltyInfo(c);
-          if (info.eligible) {
-            var dType = document.getElementById('f_discountType');
-            var dVal = document.getElementById('f_discountValue');
-            if (dType && dVal && dType.value === 'none') {
-              dType.value = 'percent';
-              dVal.value = '10';
-              onDiscountTypeChange();
-              pendingLoyalty = { customerId: c.id, offeredAtDelivered: info.delivered };
-              toast('🎁 العميل مؤهل لخصم ولاء، تم تطبيق 10% تلقائيًا');
-            }
-          }
-        } catch (e) { /* تجاهل */ }
+        applyLoyaltyForCustomer(presetCustomerId || (document.getElementById('f_customer') ? document.getElementById('f_customer').value : ''));
       }, 60);
     }
     return r;

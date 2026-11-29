@@ -227,29 +227,36 @@
     return origSaveOrderType.apply(this, arguments);
   };
 
+  // [منتقي العميل] التعبئة التلقائية لآخر نوع وسعر اتحوّلت لدالة تتنده وقت اختيار العميل (onlyIfBlank: ماتكتبش فوق اللي المستخدم كتبه)
+  function applyLastOrderFor(custId, onlyIfBlank) {
+    try {
+      if (!custId) return;
+      var saved = localStorage.getItem('lastOrder_' + custId);
+      if (!saved) return;
+      var data = JSON.parse(saved);
+      var firstRow = document.querySelector('#itemsContainer .item-row');
+      if (!firstRow) return;
+      var typeSel = firstRow.querySelector('.it-type');
+      var priceInp = firstRow.querySelector('.it-price');
+      if (onlyIfBlank && ((typeSel && typeSel.value) || (priceInp && priceInp.value))) return;
+      var hasOption = Array.prototype.some.call(typeSel.options, function(o) { return o.value === data.typeId; });
+      if (typeSel && hasOption) {
+        typeSel.value = data.typeId;
+        priceInp.value = data.price;
+        recalcItemsTotal();
+        toast('📌 تم تعبئة آخر نوع وسعر لهذا العميل');
+      }
+    } catch (e) { /* تجاهل */ }
+  }
+  window.applyLastOrderFor = applyLastOrderFor;
+
   var origOpenOrderModalType = openOrderModal;
   openOrderModal = function(id, presetCustomerId) {
     var result = origOpenOrderModalType.apply(this, arguments);
     if (!id) {
       setTimeout(function() {
-        try {
-          var custId = presetCustomerId || (document.getElementById('f_customer') ? document.getElementById('f_customer').value : '');
-          if (!custId) return;
-          var saved = localStorage.getItem('lastOrder_' + custId);
-          if (!saved) return;
-          var data = JSON.parse(saved);
-          var firstRow = document.querySelector('#itemsContainer .item-row');
-          if (!firstRow) return;
-          var typeSel = firstRow.querySelector('.it-type');
-          var priceInp = firstRow.querySelector('.it-price');
-          var hasOption = Array.prototype.some.call(typeSel.options, function(o) { return o.value === data.typeId; });
-          if (typeSel && hasOption) {
-            typeSel.value = data.typeId;
-            priceInp.value = data.price;
-            recalcItemsTotal();
-            toast('📌 تم تعبئة آخر نوع وسعر لهذا العميل');
-          }
-        } catch (e) { /* تجاهل */ }
+        var custId = presetCustomerId || (document.getElementById('f_customer') ? document.getElementById('f_customer').value : '');
+        applyLastOrderFor(custId, false);
       }, 50);
     }
     return result;
