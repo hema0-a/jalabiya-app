@@ -60,12 +60,14 @@
     box.innerHTML = groups.map((g, idx)=>{
       const rows = g.items.map(({o, days})=>{
         const c = typeof customerById==='function' ? customerById(o.customerId) : null;
-        const worker = (o.assignedWorkerId && Array.isArray(db.workers)) ? db.workers.find(w=>w.id===o.assignedWorkerId) : null;
+        let workerLabel = '';
+        if(typeof window.orderWorkersText === 'function'){ workerLabel = window.orderWorkersText(o); }   // توزيع القطع: «أحمد (2) · علي (1)»
+        else if(o.assignedWorkerId && Array.isArray(db.workers)){ const w0 = db.workers.find(w=>w.id===o.assignedWorkerId); workerLabel = w0 ? w0.name : ''; }
         const dayTxt = days==null ? 'من غير ميعاد' : (days<0 ? `متأخر ${Math.abs(days)} يوم` : days===0 ? 'النهاردة' : days===1 ? 'بكرة' : `باقي ${days} يوم`);
         return `
           <div class="card" style="margin-top:6px;" onclick="openOrderModal('${o.id}')">
             <div class="row"><h3>${c?escapeHtml(c.name):'عميل'}</h3><b>${dayTxt}</b></div>
-            <div class="meta">${orderPiecesCount(o)} قطعة${worker?` — 👷 ${escapeHtml(worker.name)}`:' — 👷 بدون عامل مسند'} — ${escapeHtml(o.status||'')}</div>
+            <div class="meta">${orderPiecesCount(o)} قطعة${workerLabel?` — 👷 ${escapeHtml(workerLabel)}`:' — 👷 بدون عامل مسند'} — ${escapeHtml(o.status||'')}</div>
           </div>
         `;
       }).join('');

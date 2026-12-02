@@ -21,11 +21,15 @@
 
   /* ---------- 1) حساب المستحق لكل عامل ---------- */
   function workerPieceEarnings(workerId){
-    return (db.orders||[]).filter(o=>o.assignedWorkerId===workerId)
-      .reduce((s,o)=>{
-        const itemsQty = Array.isArray(o.items) ? o.items.reduce((a,it)=>a+(Number(it.qty)||1),0) : 1;
-        return s + itemsQty;
-      }, 0);
+    return (db.orders||[]).reduce((s,o)=>{
+      // [توزيع القطع] لو الطلب متوزّع على عمال بنحسب قطع العامل بس (feature-worker-split.js)، وإلا الإسناد الكامل القديم
+      if(typeof window.orderWorkerShares === 'function'){
+        return s + window.orderWorkerShares(o).filter(x=>x.workerId===workerId).reduce((a,x)=>a+x.qty,0);
+      }
+      if(o.assignedWorkerId!==workerId) return s;
+      const itemsQty = Array.isArray(o.items) ? o.items.reduce((a,it)=>a+(Number(it.qty)||1),0) : 1;
+      return s + itemsQty;
+    }, 0);
   }
 
   function workerPaidTotal(workerId){
@@ -116,12 +120,18 @@
         const m = btn.getAttribute('onclick').match(/openOrderModal\('([^']+)'\)/);
         if(!m) return;
         const o = db.orders.find(x=>x.id===m[1]);
-        if(!o || !o.assignedWorkerId || card.querySelector('.worker-badge-line')) return;
-        const w = db.workers.find(x=>x.id===o.assignedWorkerId);
-        if(!w) return;
+        if(!o || card.querySelector('.worker-badge-line')) return;
+        let label = '';
+        if(typeof window.orderWorkersText === 'function'){
+          label = window.orderWorkersText(o);        // «أحمد (2) · علي (1) · 🔸 2 بدون عامل» أو اسم العامل بس لو الطلب كامل عنده
+        } else if(o.assignedWorkerId){
+          const w0 = db.workers.find(x=>x.id===o.assignedWorkerId);
+          label = w0 ? w0.name : '';
+        }
+        if(!label) return;
         const line = document.createElement('div');
         line.className = 'meta worker-badge-line';
-        line.textContent = '👷 مسند لـ: ' + w.name;
+        line.textContent = '👷 مسند لـ: ' + label;
         const firstMeta = card.querySelector('.meta');
         if(firstMeta) firstMeta.insertAdjacentElement('afterend', line);
       });

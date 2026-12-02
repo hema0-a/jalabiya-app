@@ -21,15 +21,27 @@
     return Array.isArray(o.items) ? o.items.reduce((a,it)=>a+(Number(it.qty)||1),0) : 1;
   }
 
+  // [توزيع القطع] قطع العامل في الطلب (توزيع جزئي أو إسناد كامل قديم)، والقطع اللي لسه من غير عامل
+  function workerShareInOrder(o, workerId){
+    if(typeof window.orderWorkerShares === 'function'){
+      return window.orderWorkerShares(o).filter(x=>x.workerId===workerId).reduce((a,x)=>a+x.qty,0);
+    }
+    return o.assignedWorkerId===workerId ? orderPiecesCount(o) : 0;
+  }
+  function unassignedPiecesOf(o){
+    if(typeof window.orderUnassignedPieces === 'function') return window.orderUnassignedPieces(o);
+    return o.assignedWorkerId ? 0 : orderPiecesCount(o);
+  }
+
   function buildBoardData(){
     const orders = activeOrders();
     const workers = (db.workers||[]).filter(w=>w.active!==false);
     const byWorker = workers.map(w=>{
-      const wOrders = orders.filter(o=>o.assignedWorkerId===w.id);
-      const pieces = wOrders.reduce((s,o)=>s+orderPiecesCount(o),0);
+      const wOrders = orders.filter(o=>workerShareInOrder(o, w.id)>0);
+      const pieces = wOrders.reduce((s,o)=>s+workerShareInOrder(o, w.id),0);
       return {worker:w, count:wOrders.length, pieces};
     });
-    const unassigned = orders.filter(o=>!o.assignedWorkerId);
+    const unassigned = orders.filter(o=>unassignedPiecesOf(o)>0);
     const overdue = orders.filter(o=> typeof isOverdue==='function' && isOverdue(o));
     const readyToDeliver = orders.filter(o=>o.status==='جاهز للتسليم');
     const inventoryValue = typeof db.inventoryValue==='number' ? db.inventoryValue : null;
@@ -55,7 +67,7 @@
     const unassignedHtml = d.unassigned.length ? `
       <div class="alert-banner warn" style="margin-top:8px;">
         <span class="ic">⚠️</span>
-        <div><b>${d.unassigned.length} طلب من غير عامل مسئول</b>وزّعهم من صفحة "الطلبات" عشان يدخلوا في حساب المستحقات
+        <div><b>${d.unassigned.length} طلب فيه قطع من غير عامل مسئول</b>وزّعهم من صفحة "الطلبات" (زرار 👷 توزيع القطع) عشان يدخلوا في حساب المستحقات
           <div class="btn-row" style="margin-top:6px;"><button class="btn sm outline" onclick="showPage('orders')">📋 روح للطلبات</button></div>
         </div>
       </div>` : '';
