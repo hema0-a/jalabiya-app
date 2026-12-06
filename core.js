@@ -197,6 +197,7 @@ function loadDB(){
       if(!Array.isArray(db.pushNotify.deviceTokens)) db.pushNotify.deviceTokens=[];
       if(!Array.isArray(db.pushNotify.notifiedOrderIds)) db.pushNotify.notifiedOrderIds=[];
       if(!db.pushNotify.daysBefore) db.pushNotify.daysBefore=1;
+      normalizeFinanceRecords();
       purgeOldTrash();
     } else {
       db = defaultDB();
@@ -545,6 +546,24 @@ function initCloudSync(){
 }
 
 // يعيد ملء أي حقل ناقص في db (لو جاي من مستند سحابي أقدم من نسخة التطبيق الحالية) بنفس منطق loadDB
+/* [اعتمادية] دفعة أو مصروف بلا تاريخ نصّي (بعد دمج سحابة، أو استيراد نسخة قديمة، أو أي عطل) كان بيكسر صفحات المالية
+   والتقارير كلها (.slice/.localeCompare على undefined) بسبب سجل واحد بس. بنخلّي التاريخ نص فاضي بس —
+   مانخترعش تاريخ ومانحذفش أي سجل صحيح، فالسجل يفضل ظاهر والصفحات تشتغل. بتتنده من loadDB ومن fillMissingDefaults. */
+function normalizeFinanceRecords(){
+  if(!db) return;
+  ['payments','expenses'].forEach(function(k){
+    if(!Array.isArray(db[k])){ db[k] = []; return; }
+    const before = db[k].length;
+    db[k] = db[k].filter(function(x){ return x && typeof x==='object'; });   // عناصر مش سجلات أصلاً (null/رقم) بتتشال
+    if(db[k].length !== before) console.warn('[normalize] اتشالت '+(before-db[k].length)+' عناصر غير صالحة من '+k);
+    db[k].forEach(function(x){
+      if(typeof x.date==='string') return;
+      if(typeof x.date==='number' && isFinite(x.date)){ try{ x.date = new Date(x.date).toISOString().slice(0,10); }catch(e){ x.date = ''; } }
+      else x.date = '';
+    });
+  });
+}
+
 function fillMissingDefaults(){
   const d = defaultDB();
   Object.keys(d).forEach(k=>{
@@ -554,6 +573,7 @@ function fillMissingDefaults(){
   if(!db.pushNotify) db.pushNotify = d.pushNotify;
   if(!Array.isArray(db.pushNotify.deviceTokens)) db.pushNotify.deviceTokens=[];
   if(!Array.isArray(db.pushNotify.notifiedOrderIds)) db.pushNotify.notifiedOrderIds=[];
+  normalizeFinanceRecords();
 }
 
 /* ============================================================
