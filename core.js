@@ -2209,6 +2209,8 @@ function isValidEgyptPhone(phone){
 }
 
 async function saveCustomer(id){
+  // [اعتمادية] تعديل عميل اتحذف من جهاز تاني (مزامنة) والنافذة لسه مفتوحة: نوقف بدل ما ينهار الحفظ — وبيانات الشاشة تفضل زي ما هي
+  if(id && !db.customers.find(c=>c.id===id)){ toast('العميل ده اتحذف من جهاز تاني — مش هينفع تحفظ عليه. اقفل النافذة وضيفه من جديد لو محتاجه'); return; }
   const name = document.getElementById('f_name').value.trim();
   if(!name){ toast('من فضلك أدخل اسم العميل'); return; }
   const phoneRaw = document.getElementById('f_phone').value.trim();
@@ -2840,6 +2842,8 @@ function checkDeliveryDateWarning(){
 }
 
 function saveOrder(id){
+  // [اعتمادية] تعديل طلب اتحذف من جهاز تاني (مزامنة) والنافذة لسه مفتوحة: نوقف بدل ما ينهار الحفظ — وبيانات الشاشة تفضل زي ما هي
+  if(id && !db.orders.find(o=>o.id===id)){ toast('الطلب ده اتحذف من جهاز تاني — مش هينفع تحفظ عليه. اقفل النافذة وضيفه كطلب جديد لو محتاجه'); return; }
   const customerId = document.getElementById('f_customer').value;
 
   const items = [];
@@ -3059,6 +3063,7 @@ function useQuickPriceInNewOrder(){
 /* ---- تسجيل دفعة ---- */
 function openPaymentModal(orderId){
   const o = db.orders.find(x=>x.id===orderId);
+  if(!o){ toast('الطلب ده مبقاش موجود (ممكن يكون اتحذف من جهاز تاني) — حدّث الصفحة'); return; }
   const remaining = orderRemaining(o);
   const html = `
     <div class="modal-head"><h3>💵 تسجيل دفعة</h3><button class="modal-close" onclick="closeModal()">✕</button></div>
@@ -3115,6 +3120,7 @@ let _waReceiptCtx = null;
 
 async function sendWhatsApp(orderId){
   const o = db.orders.find(x=>x.id===orderId);
+  if(!o){ toast('الطلب ده مبقاش موجود (ممكن يكون اتحذف من جهاز تاني) — حدّث الصفحة'); return; }
   if(!o.invoiceNumber){ o.invoiceNumber = db.nextInvoiceNumber||1001; db.nextInvoiceNumber=(db.nextInvoiceNumber||1001)+1; saveDB(); }
   const c = customerById(o.customerId);
   if(!c || !c.phone){ toast('لا يوجد رقم هاتف مسجل لهذا العميل'); return; }
@@ -3195,6 +3201,7 @@ async function waShareImage(){
 
 function sendReminder(orderId){
   const o = db.orders.find(x=>x.id===orderId);
+  if(!o){ toast('الطلب ده مبقاش موجود (ممكن يكون اتحذف من جهاز تاني) — حدّث الصفحة'); return; }
   const c = customerById(o.customerId);
   if(!c || !c.phone){ toast('لا يوجد رقم هاتف مسجل لهذا العميل'); return; }
   let phone = c.phone.replace(/[^0-9]/g,'');
@@ -3365,6 +3372,7 @@ function buildReceiptBodyHtml(orderId, opts){
 
 function printReceipt(orderId){
   const o = db.orders.find(x=>x.id===orderId);
+  if(!o){ toast('الطلب ده مبقاش موجود (ممكن يكون اتحذف من جهاز تاني) — حدّث الصفحة'); return; }
   const c = customerById(o.customerId);
   const html = `
     <html dir="rtl" lang="ar"><head><meta charset="UTF-8"><title>إيصال - ${escapeHtml(c?c.name:'')}</title>
