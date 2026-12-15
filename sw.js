@@ -1,5 +1,7 @@
 const CACHE_NAME = 'workshop-app-v7'; // v7: مهلة للشبكة (إنترنت ضعيف) — v6: ماعدش يعترض الموارد الخارجية — v5: التسليم الجزئي
 const NETWORK_TIMEOUT_MS = 2500; // لو السيرفر ماردّش في المهلة دي وعندنا نسخة محفوظة ⟵ نستخدمها فورًا (والتحديث بيكمل في الخلفية)
+const META_CACHE = 'workshop-meta'; // كاش صغير بيحفظ «الشبكة بطيئة لحد وقت كذا» — بيعيش حتى لو الـ Service Worker اتقفل واتفتح
+const SLOW_MODE_MS = 120000;       // بعد أول مهلة: دقيقتين نخدم النسخة المحفوظة فورًا من غير ما نستنى الشبكة تاني
 const CORE_ASSETS = [
   'index.html',
   'manifest.json',
@@ -19,38 +21,71 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+      Promise.all(keys.filter((k) => k !== CACHE_NAME && k !== META_CACHE).map((k) => caches.delete(k)))
     )
   );
   self.clients.claim();
 });
 
-// استراتيجية "الإنترنت أولاً مع مهلة":
+// استراتيجية "الإنترنت أولاً مع مهلة + وضع الشبكة البطيئة":
 // - إنترنت كويس ⟵ بنجيب أحدث نسخة من السيرفر (زي الأول بالظبط).
-// - إنترنت ضعيف/بطيء ⟵ لو السيرفر ماردّش خلال NETWORK_TIMEOUT_MS وعندنا نسخة محفوظة بنستخدمها فورًا
-//   (بدل ما التطبيق يفضل مستني دقايق)، والطلب بيكمل في الخلفية ويحدّث الكاش للمرة الجاية.
-// - مفيش إنترنت خالص ⟵ آخر نسخة محفوظة.
+// - أول طلب بطيء (السيرفر ماردّش خلال NETWORK_TIMEOUT_MS) وعندنا نسخة محفوظة ⟵ بنستخدمها، وبندخل «وضع الشبكة
+//   البطيئة» SLOW_MODE_MS: باقي الطلبات (مئات الـ KB من ملفات التطبيق) بتتخدم من النسخة المحفوظة فورًا
+//   من غير ما كل ملف يستنى مهلته — قبل كده الفتح كان بياخد مهلتين ورا بعض (الصفحة ثم السكربتات) ≈ ٥ ثواني كل مرة.
+//   في الوضع ده مابنعملش طلبات في الخلفية كمان (عشان ماننافسش المزامنة على الإشارة الضعيفة، وتفضل ملفات التطبيق متناسقة).
+// - الوضع بيتحفظ (META_CACHE) فيفضل شغّال حتى لو الـ Service Worker اتقفل واتفتح، وبيخلص لوحده بعد SLOW_MODE_MS.
+// - اتصال 2G أو «توفير البيانات» ⟵ بنبدأ بالوضع ده على طول.
+// - مفيش إنترنت خالص ⟵ آخر نسخة محفوظة. ولو مفيش نسخة محفوظة (أول زيارة) ⟵ بننتظر السيرفر مهما اتأخر.
+let slowUntil = 0;
+let slowLoaded = false;
+async function readSlowUntil() {
+  if (slowLoaded) return slowUntil;
+  slowLoaded = true;
+  try {
+    const cache = await caches.open(META_CACHE);
+    const r = await cache.match('/__slow');
+    if (r) { const n = Number(await r.text()); if (n > slowUntil) slowUntil = n; }
+  } catch (e) { /* تجاهل */ }
+  return slowUntil;
+}
+function markSlow() {
+  slowUntil = Date.now() + SLOW_MODE_MS;
+  try { caches.open(META_CACHE).then((c) => c.put('/__slow', new Response(String(slowUntil)))).catch(() => {}); } catch (e) { /* تجاهل */ }
+}
+function connectionIsSlow() {
+  try {
+    const c = self.navigator && self.navigator.connection;
+    return !!c && (c.saveData === true || /(^|-)2g$/.test(c.effectiveType || ''));
+  } catch (e) { return false; }
+}
+
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   // الموارد الخارجية (خطوط جوجل، Firebase...) نسيبها للمتصفح يتعامل معاها مباشرة:
   // لو اعترضناها وفشل الطلب كنا بنرجّع ردّ فاضي بدل ما المتصفح يتصرف طبيعي.
   if (!event.request.url.startsWith(self.location.origin)) return;
 
-  const networkPromise = fetch(event.request).then((response) => {
-    if (response && response.ok) {
-      const clone = response.clone();
-      caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-    }
-    return response;
-  });
-
   event.respondWith((async () => {
+    await readSlowUntil();
+    // وضع الشبكة البطيئة: النسخة المحفوظة فورًا (لو موجودة) ومن غير طلب في الخلفية
+    if (connectionIsSlow() || Date.now() < slowUntil) {
+      const cachedNow = await caches.match(event.request);
+      if (cachedNow) return cachedNow;
+    }
+
+    const networkPromise = fetch(event.request).then((response) => {
+      if (response && response.ok) {
+        const clone = response.clone();
+        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+      }
+      return response;
+    });
     const timeout = new Promise((resolve) => setTimeout(() => resolve('timeout'), NETWORK_TIMEOUT_MS));
     const first = await Promise.race([networkPromise.catch(() => 'failed'), timeout]);
     if (first !== 'timeout' && first !== 'failed') return first;          // السيرفر رد في المهلة
     const cached = await caches.match(event.request);
     if (cached) {
-      if (first === 'timeout') event.waitUntil(networkPromise.catch(() => {})); // يكمّل تحديث الكاش في الخلفية
+      if (first === 'timeout') { markSlow(); event.waitUntil(networkPromise.catch(() => {})); } // ندخل وضع البطيء ونكمّل تحديث الكاش في الخلفية (للطلب ده بس)
       return cached;
     }
     return networkPromise;                                                // مفيش نسخة محفوظة: ننتظر السيرفر زي الأول
