@@ -18,7 +18,7 @@
    - الأمان: Firebase Auth (إيميل/كلمة مرور) + قواعد firestore.rules.
    ============================================================ */
 
-var CS = { pushing: false, pushAgain: false, uid: null, unsubs: [], authUnsub: null, renderT: null, startedKey: null };
+var CS = { stage: 'idle', watchdog: null, pushing: false, pushAgain: false, uid: null, unsubs: [], authUnsub: null, renderT: null, startedKey: null };
 
 function csCols() { return JalabaStore.COLLECTIONS; }
 function csWref() { return cloudDb.collection('workshops').doc(db.cloudSync.syncId); }
@@ -240,6 +240,7 @@ function csMergeArrays(localArr, remoteArr) {
 
 async function csMigrateLegacy(ref, remote, user) {
   try { toast('🔄 جاري ترقية المزامنة للنظام الجديد (مرة واحدة)...'); } catch (e) { }
+  CS.stage = 'ترقية: حفظ نسخة أمان من المستند القديم';
   // ١) نسخة أمان مجزّأة من المستند القديم قبل أي تعديل
   await csWriteBackupText('legacy-' + Date.now(), JSON.stringify(remote), {
     customers: (remote.customers || []).length, orders: (remote.orders || []).length, note: 'نسخة قبل الترقية'
@@ -255,6 +256,7 @@ async function csMigrateLegacy(ref, remote, user) {
   }
   fillMissingDefaults();
   // ٣) المستند الرئيسي الجديد (بدون القوائم) — set كامل بيشيل المصفوفات القديمة
+  CS.stage = 'ترقية: كتابة المستند الرئيسي الجديد';
   JalabaStore.resetCloudSnap();
   var part = csMainPart(db), at = Date.now();
   part.schemaVersion = 2; part.metaUpdatedAt = at; part.members = [user.uid]; part.migratedAt = at;
@@ -273,11 +275,23 @@ async function csStart(user) {
   cloudInitialSyncDone = false; cloudPushWaitRetries = 0; cloudConsecutiveFailures = 0; cloudLastError = null;
   cloudStatus = 'connecting'; cloudStatusChanged();
 
+  // مراقب: لو ما خلصناش المزامنة الأولى خلال 40 ثانية نعرض أين توقفنا بدل "جاري الاتصال" للأبد
+  clearTimeout(CS.watchdog);
+  CS.watchdog = setTimeout(function () {
+    if (cloudInitialSyncDone) return;
+    cloudStatus = 'error'; cloudConsecutiveFailures = Math.max(2, cloudConsecutiveFailures);
+    cloudLastError = 'لا يوجد رد من Firebase — توقّف عند المرحلة: ' + CS.stage + '. تأكد من الإنترنت ومن قواعد Firestore ثم اضغط إعادة المحاولة.';
+    cloudStatusChanged();
+  }, 40000);
+
   var ref = csWref(), snap;
-  try { snap = await ref.get({ source: 'server' }); }
-  catch (e) { try { snap = await ref.get(); } catch (e2) { throw e; } } // أوفلاين: من الكاش لو موجود
+  CS.stage = 'قراءة مستند الورشة';
+  try {
+    snap = await Promise.race([ref.get({ source: 'server' }), new Promise(function (_, rej) { setTimeout(function () { rej(new Error('timeout')); }, 15000); })]);
+  } catch (e) { try { snap = await ref.get(); } catch (e2) { throw e; } } // أوفلاين: من الكاش لو موجود
   var remote = snap.exists ? snap.data() : null;
 
+  CS.stage = remote ? (remote.schemaVersion === 2 ? 'التحقق من العضوية' : 'ترقية المستند القديم') : 'إنشاء الورشة';
   if (!remote) {
     JalabaStore.resetCloudSnap();
     var part = csMainPart(db), at = Date.now();
@@ -291,6 +305,7 @@ async function csStart(user) {
     var err = new Error('هذا الحساب غير مصرّح له بهذه الورشة. سجّل الدخول بنفس حساب صاحب الورشة.');
     err.code = 'not-member'; throw err;
   }
+  CS.stage = 'استلام البيانات من السحابة';
   csAttach(ref);
 }
 
@@ -304,6 +319,7 @@ function csAttach(ref) {
     seen[key] = true;
     if (Object.keys(seen).length === need) {
       cloudInitialSyncDone = true;
+      clearTimeout(CS.watchdog);
       flushDeferredCloudPush();
       markSyncedNow();
       cloudStatusChanged();
