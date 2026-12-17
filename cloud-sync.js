@@ -281,7 +281,7 @@ async function csStart(user) {
     if (cloudInitialSyncDone) return;
     cloudStatus = 'error'; cloudConsecutiveFailures = Math.max(2, cloudConsecutiveFailures);
     var missing = ['__main'].concat(csCols()).filter(function (k) { return !(CS.seen && CS.seen[k]); });
-    cloudLastError = 'لا يوجد رد من Firebase — توقّف عند المرحلة: ' + CS.stage +
+    cloudLastError = '[v2.3] لا يوجد رد من Firebase — توقّف عند المرحلة: ' + CS.stage + ' (online=' + navigator.onLine + ')' +
       (missing.length ? ' (لم يصل: ' + missing.join('، ') + ')' : '') +
       (CS.lastErr ? ' | آخر خطأ من Firebase: ' + CS.lastErr : '') +
       '. جرّب شبكة أخرى (واي فاي بدل بيانات الموبايل أو العكس) ثم اضغط إعادة المحاولة.';
@@ -397,7 +397,8 @@ function initCloudSync() {
     cloudDb = firebase.firestore();
     // بعض الشبكات (خصوصًا بيانات الموبايل) بتقطع اتصال البث المباشر؛ نخلي Firestore يكتشف ذلك ويتحول لـ long-polling
     try { cloudDb.settings({ experimentalAutoDetectLongPolling: true, merge: true }); } catch (e) { /* الإعداد اتطبق قبل كده */ }
-    try { cloudDb.enablePersistence({ synchronizeTabs: true }).catch(function () { }); } catch (e) { /* مش مدعومة */ }
+    // ملاحظة: عمدًا لا نفعّل enablePersistence — التطبيق عنده تخزينه المحلي (IndexedDB) وطابور تعديلاته،
+    // وكاش Firestore المتزامن بين التبويبات كان ممكن يعلّق الاستلام لو فيه تبويب/نافذة قديمة مفتوحة.
     if (cloudUnsub) { try { cloudUnsub(); } catch (e) { } }
     CS.unsubs.forEach(function (f) { try { f(); } catch (e) { } }); CS.unsubs = [];
     if (CS.authUnsub) { try { CS.authUnsub(); } catch (e) { } CS.authUnsub = null; }
