@@ -280,7 +280,10 @@ async function csStart(user) {
   CS.watchdog = setTimeout(function () {
     if (cloudInitialSyncDone) return;
     cloudStatus = 'error'; cloudConsecutiveFailures = Math.max(2, cloudConsecutiveFailures);
-    cloudLastError = 'لا يوجد رد من Firebase — توقّف عند المرحلة: ' + CS.stage + '. تأكد من الإنترنت ومن قواعد Firestore ثم اضغط إعادة المحاولة.';
+    var missing = ['__main'].concat(csCols()).filter(function (k) { return !(CS.seen && CS.seen[k]); });
+    cloudLastError = 'لا يوجد رد من Firebase — توقّف عند المرحلة: ' + CS.stage +
+      (missing.length ? ' (لم يصل: ' + missing.join('، ') + ')' : '') +
+      '. جرّب شبكة أخرى (واي فاي بدل بيانات الموبايل أو العكس) ثم اضغط إعادة المحاولة.';
     cloudStatusChanged();
   }, 40000);
 
@@ -314,6 +317,7 @@ function csAttach(ref) {
   CS.unsubs.forEach(function (f) { try { f(); } catch (e) { } });
   CS.unsubs = [];
   var seen = {}, need = csCols().length + 1;
+  CS.seen = seen;
   function firstDone(key, fromCache) {
     if (fromCache || seen[key]) return;
     seen[key] = true;
@@ -389,6 +393,8 @@ function initCloudSync() {
     cloudStatus = 'connecting'; cloudStatusChanged();
     cloudApp = firebase.apps && firebase.apps.length ? firebase.apps[0] : firebase.initializeApp(db.cloudSync.firebaseConfig);
     cloudDb = firebase.firestore();
+    // بعض الشبكات (خصوصًا بيانات الموبايل) بتقطع اتصال البث المباشر؛ نخلي Firestore يكتشف ذلك ويتحول لـ long-polling
+    try { cloudDb.settings({ experimentalAutoDetectLongPolling: true, merge: true }); } catch (e) { /* الإعداد اتطبق قبل كده */ }
     try { cloudDb.enablePersistence({ synchronizeTabs: true }).catch(function () { }); } catch (e) { /* مش مدعومة */ }
     if (cloudUnsub) { try { cloudUnsub(); } catch (e) { } }
     CS.unsubs.forEach(function (f) { try { f(); } catch (e) { } }); CS.unsubs = [];
