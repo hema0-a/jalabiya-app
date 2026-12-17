@@ -18,7 +18,7 @@
    - الأمان: Firebase Auth (إيميل/كلمة مرور) + قواعد firestore.rules.
    ============================================================ */
 
-var CS = { stage: 'idle', watchdog: null, pushing: false, pushAgain: false, uid: null, unsubs: [], authUnsub: null, renderT: null, startedKey: null };
+var CS = { lastErr: '', stage: 'idle', watchdog: null, pushing: false, pushAgain: false, uid: null, unsubs: [], authUnsub: null, renderT: null, startedKey: null };
 
 function csCols() { return JalabaStore.COLLECTIONS; }
 function csWref() { return cloudDb.collection('workshops').doc(db.cloudSync.syncId); }
@@ -283,6 +283,7 @@ async function csStart(user) {
     var missing = ['__main'].concat(csCols()).filter(function (k) { return !(CS.seen && CS.seen[k]); });
     cloudLastError = 'لا يوجد رد من Firebase — توقّف عند المرحلة: ' + CS.stage +
       (missing.length ? ' (لم يصل: ' + missing.join('، ') + ')' : '') +
+      (CS.lastErr ? ' | آخر خطأ من Firebase: ' + CS.lastErr : '') +
       '. جرّب شبكة أخرى (واي فاي بدل بيانات الموبايل أو العكس) ثم اضغط إعادة المحاولة.';
     cloudStatusChanged();
   }, 40000);
@@ -360,6 +361,7 @@ function csAttach(ref) {
 
 function csOnErr(e) {
   console.warn('خطأ في المزامنة السحابية:', e);
+  CS.lastErr = (e && (e.code || '')) + ' ' + ((e && e.message) || '');
   cloudStatus = 'error';
   cloudConsecutiveFailures++;
   cloudLastError = (e && e.code === 'permission-denied')
