@@ -64,6 +64,7 @@
   <div class="loading">⏳ جاري الفحص...</div>
 </div>
 
+<script src="store-idb.js"></script>
 <script>
 // ═══════════════════════════════════════════════════════════════
 // الأدوات المساعدة
@@ -203,8 +204,21 @@ function checkConflictBackups() {
 // 5. تنفيذ جميع الفحوصات
 // ═══════════════════════════════════════════════════════════════
 
+async function checkMainFromStore() {
+  try {
+    if (!window.JalabaStore) return { exists: false };
+    var raw = await JalabaStore.exportRaw();
+    if (!raw) return { exists: false };
+    var data = JSON.parse(raw);
+    return { exists: true, data: data, size: raw.length, customers: (data.customers || []).length,
+      orders: (data.orders || []).length, payments: (data.payments || []).length,
+      expenses: (data.expenses || []).length, updatedAt: data.updatedAt, source: 'IndexedDB' };
+  } catch (e) { return { exists: true, error: e.message }; }
+}
+
 async function runAllChecks() {
   var main = checkMainDB();
+  if (!main.exists) { main = await checkMainFromStore(); }
   var backup = checkBackupDB();
   var indexed = await checkIndexedDB();
   var conflict = checkConflictBackups();

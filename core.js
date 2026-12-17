@@ -132,9 +132,13 @@ async function saveOrShareFile(blob, filename){
 
 function loadDB(){
   try{
-    const raw = localStorage.getItem(STORAGE_KEY);
+    // البيانات بتتحمّل من IndexedDB قبل ما core.js يشتغل (boot-loader.js ⟵ store-idb.js).
+    // localStorage بقى مجرد fallback لو IndexedDB مش متاحة.
+    let raw = null;
+    const pre = window.__jalabaLoadedDb; window.__jalabaLoadedDb = null;
+    if(pre){ db = pre; raw = true; }
+    else { raw = localStorage.getItem(STORAGE_KEY); if(raw) db = JSON.parse(raw); }
     if(raw){
-      db = JSON.parse(raw);
       if(!db.password) db.password = '0000';
       if(!db.customers) db.customers=[];
       if(!db.orders) db.orders=[];
@@ -216,6 +220,8 @@ function loadDB(){
 // الشارة) بيتحدثوا فورًا زي الأول؛ الحفظ الفعلي في localStorage بس هو اللي بيتأجل.
 let saveDBTimer = null;
 let saveDBPending = false;
+let saveDBVersion = 0;     // عدّاد: بيمنع إننا نمسح علامة "فيه حفظ معلّق" لو حصل تعديل جديد أثناء الكتابة
+let storageErrShown = false;
 
 function saveDB(){
   db.updatedAt = Date.now();
@@ -225,6 +231,7 @@ function saveDB(){
   scheduleCloudPush();
   if(typeof window.refreshConnectivityBadge==='function') window.refreshConnectivityBadge();
   saveDBPending = true;
+  saveDBVersion++;
   clearTimeout(saveDBTimer);
   saveDBTimer = setTimeout(flushSaveDB, 400);
 }
@@ -235,6 +242,21 @@ function saveDB(){
 function flushSaveDB(){
   clearTimeout(saveDBTimer);
   if(!saveDBPending) return;
+  // الحفظ الأساسي: IndexedDB — بنكتب السجلات اللي اتغيرت بس (مش كل البيانات)
+  if(window.JalabaStore && JalabaStore.available){
+    const v = saveDBVersion;
+    JalabaStore.persist(db).then(function(ok){
+      if(ok === false){
+        console.warn('تعذر الحفظ المحلي — هنعيد المحاولة');
+        if(!storageErrShown){ storageErrShown = true; try{ toast('⚠️ تعذر الحفظ على الجهاز — صدّر نسخة احتياطية'); }catch(e){} }
+        clearTimeout(saveDBTimer); saveDBTimer = setTimeout(flushSaveDB, 4000);
+      } else if(saveDBVersion === v){
+        saveDBPending = false;
+      }
+    });
+    return;
+  }
+  // Fallback: localStorage (لو IndexedDB مش متاحة)
   try{
     localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
     saveDBPending = false;
@@ -300,9 +322,10 @@ function loadExternalScript(src){
 // withMessaging=true بس وقت تفعيل الإشعارات. بيرجّع Promise<boolean> ومابيرميش أبدًا.
 function loadFirebaseLibs(withMessaging){
   if(!firebaseLibsPromise){
-    const ready = (typeof firebase!=='undefined' && firebase.firestore);
+    const ready = (typeof firebase!=='undefined' && firebase.firestore && firebase.auth);
     firebaseLibsPromise = (ready ? Promise.resolve()
-      : loadExternalScript(FIREBASE_CDN+'firebase-app-compat.js').then(function(){ return loadExternalScript(FIREBASE_CDN+'firebase-firestore-compat.js'); }))
+      : loadExternalScript(FIREBASE_CDN+'firebase-app-compat.js').then(function(){ return loadExternalScript(FIREBASE_CDN+'firebase-firestore-compat.js'); })
+        .then(function(){ return loadExternalScript(FIREBASE_CDN+'firebase-auth-compat.js'); }))
       .then(function(){ return true; })
       .catch(function(e){ console.warn('[firebase] تحميل المكتبة فشل:', e); firebaseLibsPromise = null; return false; });
   }
@@ -362,188 +385,8 @@ function cloudStatusChanged(){
   if(el) renderCloudSyncStatusBadge();
 }
 
-// يبعت نسخة db الحالية للسحابة بعد فترة هدوء قصيرة من آخر تعديل (عشان منبعتش مع كل ضغطة زرار)
-function scheduleCloudPush(){
-  if(!db || !db.cloudSync || !db.cloudSync.enabled || cloudApplyingRemote) return;
-  if(!cloudDb){ cloudPushDeferred = true; return; } // مكتبة السحابة لسه بتتحمّل: بنفتكر إن فيه تعديل ينتظر
-  clearTimeout(cloudPushTimer);
-  cloudPushTimer = setTimeout(pushToCloud, 900);
-}
-
-async function pushToCloud(){
-  if(!cloudDb || !db.cloudSync || !db.cloudSync.syncId) return;
-  if(!cloudInitialSyncDone){
-    // لسه ما استلمناش تأكيد حقيقي من السحابة عن الحالة الحالية للمستند
-    // (سواء فيه بيانات، أو المستند مش موجود لسه). الرفع في اللحظة دي خطر —
-    // ممكن يكتب بيانات محلية فاضية/قديمة فوق بيانات حقيقية على السحابة.
-    // بدل ما نرفع بعمى، بنأجل ونحاول تاني بعد شوية لحد ما يوصل أول snapshot حقيقي.
-    if(cloudPushWaitRetries > 20){
-      // اتأخرنا أكتر من كفاية (فيه مشكلة اتصال مستمرة) — بنوقف المحاولة دلوقتي
-      // بدل ما نلف لوب لا نهائي؛ أي تعديل جديد (saveDB) هيعيد المحاولة تلقائي
-      cloudPushDeferred = true; // ونفتكر إن فيه رفع معلّق: يتبعت أول ما يوصل تأكيد السيرفر أو يرجع النت أو الصفحة ترجع للواجهة
-      cloudStatusChanged();
-      return;
-    }
-    cloudPushWaitRetries++;
-    clearTimeout(cloudPushTimer);
-    cloudPushTimer = setTimeout(pushToCloud, 400);
-    return;
-  }
-  cloudPushWaitRetries = 0;
-  if(!navigator.onLine){
-    // محدش نت دلوقتي — نسيب التغيير معلّق، هيتبعت تلقائي أول ما الاتصال يرجع (حدث 'online')
-    cloudStatusChanged();
-    return;
-  }
-  try{
-    // Firestore بيرفض قيم undefined كقيمة لحقل (زي qty/unitPrice القديمة اللي بنمسحها عند التعديل)،
-    // فبنعمل نسخة "نضيفة" عن طريق JSON round-trip اللي بيشيل أي مفتاح قيمته undefined تلقائيًا
-    const safeData = JSON.parse(JSON.stringify(db));
-    await cloudDb.collection('workshops').doc(db.cloudSync.syncId).set(safeData);
-    cloudStatus='online';
-    cloudPendingChanges = false;
-    cloudPendingChangesCount = 0;
-    cloudConsecutiveFailures = 0;
-    cloudLastError = null;
-    markSyncedNow();
-  }catch(e){
-    console.warn('فشل رفع البيانات للسحابة:', e);
-    cloudStatus='error';
-    cloudConsecutiveFailures++;
-    cloudLastError = (e && e.message) ? e.message : String(e);
-  }
-  cloudStatusChanged();
-}
-
-// يدمج عناصر قايمة محلية مع قايمة جايه من السحابة بالـ id، بدل استبدال القايمة
-// كلها — لكل id موجود في الاتنين بناخد النسخة اللي updatedAt بتاعها أكبر؛ لو
-// العنصر موجود في طرف واحد بس (سواء محلي جديد لسه ما اتبعتش، أو سحابي جديد لسه
-// ما وصلش) بنحافظ عليه. ملحوظة: لو عنصر اتمسح في جهاز وهو أوفلاين وباقي في
-// الجهاز/السحابة التانية، الدمج ده ممكن "يرجّعه" تاني لحد ما يتمسح تاني يدويًا —
-// ده تبادل مقصود عشان نمنع الأخطر: ضياع بيانات جديدة بشكل صامت بالكامل.
-function mergeArraysById(localArr, remoteArr){
-  localArr = Array.isArray(localArr) ? localArr : [];
-  remoteArr = Array.isArray(remoteArr) ? remoteArr : [];
-  const byId = new Map();
-  remoteArr.forEach(item=>{ if(item && item.id!=null) byId.set(item.id, item); });
-  localArr.forEach(item=>{
-    if(!item || item.id==null) return;
-    const remoteItem = byId.get(item.id);
-    if(!remoteItem){ byId.set(item.id, item); return; } // موجود محليًا بس
-    const localTime = Number(item.updatedAt)||0;
-    const remoteTime = Number(remoteItem.updatedAt)||0;
-    if(localTime >= remoteTime) byId.set(item.id, item); // نفس العنصر بالاتنين — الأحدث بيكسب
-  });
-  return Array.from(byId.values());
-}
-
-// يدمج بيانات جايه من السحابة مع البيانات المحلية بدل الاستبدال الكامل لكل
-// المستند، عشان تعديل محلي جديد (عميل/طلب/مصروف/التزام) ميتمسحش لمجرد إن
-// جهاز تاني بعت تحديث بتوقيت مستند أحدث. بيرجع changed=true لو فيه بيانات
-// محلية اتحافظ عليها ومش موجودة في نسخة السحابة، عشان نعرف نرفعها تاني.
-function mergeCloudData(local, remote){
-  const merged = {...remote};
-  let changed = false;
-  ['customers','orders','expenses','commitments'].forEach(key=>{
-    const mergedArr = mergeArraysById(local && local[key], remote && remote[key]);
-    merged[key] = mergedArr;
-    if(mergedArr.length !== ((remote && remote[key]) || []).length) changed = true;
-  });
-  return {merged, changed};
-}
-
-// يبني رابطة Firebase من إعدادات المشروع المحفوظة، ويشترك في تحديثات المستند لحظيًا
-function initCloudSync(){
-  if(!db.cloudSync || !db.cloudSync.enabled || !db.cloudSync.firebaseConfig || !db.cloudSync.syncId){
-    cloudStatus='off';
-    cloudStatusChanged();
-    return;
-  }
-  // مكتبة Firebase لسه ماتحمّلتش (بتتحمّل في الخلفية) — نحمّلها وبعدين نكمّل من الأول
-  if(typeof firebase==='undefined' || !firebase.firestore){
-    if(firebaseInitQueued) return;
-    firebaseInitQueued = true;
-    cloudStatus='connecting';
-    cloudStatusChanged();
-    loadFirebaseLibs(false).then(function(ok){
-      firebaseInitQueued = false;
-      if(ok && typeof firebase!=='undefined' && firebase.firestore){ firebaseRetryCount = 0; initCloudSync(); return; }
-      cloudStatus='error';
-      cloudLastError = 'تعذّر تحميل مكتبة المزامنة — الإنترنت ضعيف أو مقطوع (هنعيد المحاولة تلقائيًا)';
-      cloudStatusChanged();
-      scheduleFirebaseRetry();
-    });
-    return;
-  }
-  // كل محاولة اتصال (بما فيها إعادة الاتصال) لازم تستنى تأكيد جديد من السحابة
-  // قبل ما تسمح بأي رفع — منع الكارثة مش مقصور بس على أول ربط
-  cloudInitialSyncDone = false;
-  cloudPushWaitRetries = 0;
-  cloudConsecutiveFailures = 0;
-  cloudLastError = null;
-  try{
-    cloudStatus='connecting';
-    cloudStatusChanged();
-    cloudApp = firebase.apps && firebase.apps.length ? firebase.apps[0] : firebase.initializeApp(db.cloudSync.firebaseConfig);
-    cloudDb = firebase.firestore();
-    try{ cloudDb.enablePersistence({synchronizeTabs:true}).catch(()=>{}); }catch(e){ /* تجاهل لو مش مدعومة */ }
-    if(cloudUnsub) cloudUnsub();
-    cloudUnsub = cloudDb.collection('workshops').doc(db.cloudSync.syncId).onSnapshot(
-      snap=>{
-        // [أمان أجهزة متعددة + إنترنت ضعيف] Firestore (مع enablePersistence) بيرجّع أول لقطة غالبًا من الكاش المحلي
-        // (fromCache) قبل ما يوصل للسيرفر — ودي مش «تأكيد حقيقي من السحابة» (ممكن تكون قديمة، وجهاز تاني عدّل بعدها).
-        // دمج بيانات جاية منها آمن (دمج عنصر بعنصر)، لكن الرفع مايتسمحش إلا بعد لقطة من السيرفر نفسه.
-        const fromCache = !!(snap.metadata && snap.metadata.fromCache);
-        cloudStatus = fromCache ? 'connecting' : 'online';
-        if(!snap.exists){ if(!fromCache){ cloudInitialSyncDone = true; flushDeferredCloudPush(); } cloudStatusChanged(); return; }
-        const remote = snap.data();
-        if(!remote || typeof remote.updatedAt!=='number'){ if(!fromCache){ cloudInitialSyncDone = true; flushDeferredCloudPush(); } cloudStatusChanged(); return; }
-        if(remote.updatedAt > (Number(db.updatedAt)||0)){
-          // قبل ما ندمج بيانات جهاز تاني مع بيانات الجهاز ده (تعارض)، ناخد
-          // نسخة احتياطية محلية من بيانات الجهاز ده الحالية أولًا — شبكة أمان
-          // لو كان فيه تعديل محلي لسه ما اتزامنش لأي سبب. متعملش الباك أب لو
-          // الجهاز ده أصلاً ولا عمل save قبل كده (db.updatedAt=0، مفيش حاجة تتفقد).
-          if(Number(db.updatedAt) > 0) saveConflictBackup(db);
-          cloudApplyingRemote = true;
-          const myCloudSettings = db.cloudSync; // نحافظ على إعدادات الاتصال بتاعت الجهاز ده بالذات
-          // دمج عنصر بعنصر (بدل استبدال كل المستند) عشان لو الجهاز ده عنده
-          // عميل/طلب/مصروف/التزام جديد لسه ما اتبعتش للسحابة، ميتمسحش لمجرد
-          // إن جهاز تاني بعت تحديث بتاريخ أحدث على مستوى المستند كله.
-          const {merged, changed} = mergeCloudData(db, remote);
-          db = merged;
-          db.updatedAt = Math.max(Number(remote.updatedAt)||0, Number(db.updatedAt)||0);
-          db.cloudSync = myCloudSettings;
-          fillMissingDefaults();
-          try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); }catch(e){ console.warn('[cloud-apply: localStorage.setItem]', e); }
-          renderAll();
-          renderConflictBackupsCard();
-          try{ applyWorkshopBranding(); applyTheme(); applyFontSettings(); applyWideMode(); applyDarkMode(); applyCustomCSS(); applyHomeWidgetsLayout(); }catch(e){ console.warn('[cloud-apply: appliers]', e); }
-          cloudApplyingRemote = false;
-          // لو الدمج حافظ على بيانات محلية مش موجودة في نسخة السحابة، لازم
-          // نرفعها تاني فورًا عشان الجهاز/الأجهزة التانية تاخدها هي كمان
-          if(changed){ scheduleCloudPush(); toast('🔄 تم دمج بيانات جاية من جهاز تاني'); }
-        }
-        // دلوقتي مؤكد إن db المحلية (سواء فضلت زي ما هي أو اتحدثت من فوق) متزامنة
-        // فعليًا مع آخر حالة معروفة من السحابة — آمن نسمح بالرفع بعد كده
-        // (لقطة الكاش مش تأكيد: نستنى لقطة السيرفر)
-        if(fromCache){ cloudStatusChanged(); return; }
-        cloudInitialSyncDone = true;
-        flushDeferredCloudPush();
-        markSyncedNow();
-        cloudStatusChanged();
-      },
-      err=>{
-        console.warn('خطأ في المزامنة السحابية:', err);
-        cloudStatus='error';
-        cloudStatusChanged();
-      }
-    );
-  }catch(e){
-    console.warn('تعذر تفعيل المزامنة السحابية:', e);
-    cloudStatus='error';
-    cloudStatusChanged();
-  }
-}
+/* [v2] scheduleCloudPush / pushToCloud / initCloudSync اتنقلوا لـ cloud-sync.js
+   (مزامنة بالسجل الواحد بدل مستند واحد كبير + تسجيل دخول Firebase Auth). */
 
 // يعيد ملء أي حقل ناقص في db (لو جاي من مستند سحابي أقدم من نسخة التطبيق الحالية) بنفس منطق loadDB
 /* [اعتمادية] دفعة أو مصروف بلا تاريخ نصّي (بعد دمج سحابة، أو استيراد نسخة قديمة، أو أي عطل) كان بيكسر صفحات المالية
@@ -680,6 +523,7 @@ async function createCloudSyncSpace(){
   if(!cfg.projectId || !cfg.apiKey){ toast('الإعدادات ناقصة — تأكد إنك نسخت كل الكود من Firebase'); return; }
   const syncId = randomSyncId();
   db.cloudSync = {enabled:true, syncId, firebaseConfig:cfg};
+  JalabaStore.resetCloudSnap();
   saveDB();
   initCloudSync();
   setTimeout(pushToCloud, 500);
@@ -700,7 +544,11 @@ async function connectCloudSyncSpace(){
   // نصفّر الوقت المحلي عمداً (بعد saveDB اللي بيحدّثه) عشان نضمن إن أي نسخة موجودة
   // على السحابة، حتى لو أقدم، تتحمل بدل بيانات الجهاز ده — إحنا وافقنا على الاستبدال فوق
   db.updatedAt = 0;
-  try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); }catch(e){ console.warn('[cloud-restore: localStorage.setItem]', e); }
+  // وافقنا على استبدال بيانات الجهاز: نفرّغ القوائم ونصفّر حالة المزامنة، والسحابة هتملّيها
+  JalabaStore.COLLECTIONS.forEach(function(c){ db[c] = []; });
+  JalabaStore.resetCloudSnap();
+  JalabaStore.forcePersist();
+  flushSaveDB();
   initCloudSync();
   renderSettings();
   toast('جاري الاتصال وتحميل البيانات...');
@@ -737,6 +585,7 @@ function renderCloudSyncStatusBadge(){
     off: ['⚪','غير مفعّلة','var(--muted)'],
     connecting: ['🟡','جاري الاتصال...','var(--warn, #B8863B)'],
     online: ['🟢','متصلة ومتزامنة','var(--ok)'],
+    auth: ['🔐','يلزم تسجيل الدخول للمزامنة','var(--warn, #B8863B)'],
     pending: ['🟡','في انتظار المزامنة — هيتزامن تلقائي أول ما الاتصال يرجع','var(--warn, #B8863B)'],
     error: ['🔴','خطأ في الاتصال — تحقق من الإنترنت والإعدادات','var(--danger)']
   };
@@ -6445,7 +6294,7 @@ function recalculateAllDeliveryDates(){
       try{ saveConflictBackup(db); }catch(err){ console.warn('[saveConflictBackup قبل الاستيراد]', err); }            // شبكة أمان: نسخة من البيانات الحالية قبل الاستبدال
       parsed.cloudSync = db.cloudSync;                       // نحافظ على ربط المزامنة بتاع الجهاز ده
       parsed.updatedAt = Date.now();                         // عشان الاستيراد يكسب لو المزامنة مفعّلة
-      try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed)); }catch(err){ toast('تعذر حفظ البيانات المستوردة'); input.value=''; return; }
+      window.__jalabaLoadedDb = parsed;                      // loadDB بيقرا منها (بدل localStorage)
       loadDB();                                              // يطبّق نفس تطبيع البيانات المعتاد
       try{ applyWorkshopBranding(); applyTheme(); applyFontSettings(); applyWideMode(); applyDarkMode(); applyCustomCSS(); applyHomeWidgetsLayout(); }catch(err){ console.warn('[import: appliers]', err); }
       saveDB(); flushSaveDB(); renderAll(); renderSettings();

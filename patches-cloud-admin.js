@@ -24,98 +24,50 @@
   console.log('☁️ تحميل patches-cloud-admin.js...');
 
   /* ============================================================
-     [1] حماية المزامنة السحابية من سباق التحميل
+     [1] (v2) حماية الرفع من سباق التحميل بقت جوه cloud-sync.js:
+     pushToCloud بيستنى أول لقطة حقيقية من السحابة قبل أي رفع، والرفع
+     بقى للسجلات المتغيرة بس — فالغلاف القديم (مقارنة أعداد) اتشال.
      ============================================================ */
-  var blockCloudPush = false;
-
-  if (typeof pushToCloud === 'function' && !pushToCloud.__safeWrapped) {
-    var origPushToCloud = pushToCloud;
-    pushToCloud = async function() {
-      if (blockCloudPush) return;
-      try {
-        // فحص أمان: هل البيانات المحلية أقل بشكل مريب من السحابة؟
-        if (cloudDb && db && db.cloudSync && db.cloudSync.enabled && db.cloudSync.syncId) {
-          var ref = cloudDb.collection('workshops').doc(db.cloudSync.syncId);
-          var snap = await ref.get();
-          if (snap.exists) {
-            var remote = snap.data() || {};
-            var remoteC = (remote.customers || []).length;
-            var remoteO = (remote.orders || []).length;
-            var localC = (db.customers || []).length;
-            var localO = (db.orders || []).length;
-            var suspicious = (remoteC > 0 && localC === 0) ||
-              (remoteO > 0 && localO === 0) ||
-              (remoteC - localC > 5) ||
-              (remoteO - localO > 5);
-            if (suspicious) {
-              console.warn('⛔ تم إيقاف الرفع وقائيًا — البيانات المحلية أقل من السحابة');
-              return;
-            }
-          }
-        }
-      } catch (e) {
-        // فحص الأمان ماقدرش يتم (غالبًا الإنترنت ضعيف) — مانرفعش دلوقتي، بس نفتكر إن فيه رفع معلّق يتعاد بعدين
-        try { cloudPushDeferred = true; } catch (_) { /* تجاهل */ }
-        return;
-      }
-
-      var r = await origPushToCloud.apply(this, arguments);
-      if (typeof scheduleDailyCloudBackup === 'function') {
-        scheduleDailyCloudBackup();
-      }
-      return r;
-    };
-    pushToCloud.__safeWrapped = true;
-  }
-
-  function guardCloudConnect(fn) {
-    return async function() {
-      blockCloudPush = true;
-      try {
-        return await fn.apply(this, arguments);
-      } finally {
-        setTimeout(function() { blockCloudPush = false; }, 8000);
-      }
-    };
-  }
-
-  if (typeof connectCloudSyncSpace === 'function' && !connectCloudSyncSpace.__guarded) {
-    connectCloudSyncSpace = guardCloudConnect(connectCloudSyncSpace);
-    connectCloudSyncSpace.__guarded = true;
-  }
-  if (typeof createCloudSyncSpace === 'function' && !createCloudSyncSpace.__guarded) {
-    createCloudSyncSpace = guardCloudConnect(createCloudSyncSpace);
-    createCloudSyncSpace.__guarded = true;
-  }
 
   /* ============================================================
-     [2] النسخ الاحتياطية السحابية اليومية
+     [2] النسخ الاحتياطية السحابية (مجزّأة — مستند Firestore حده 1MB)
      ============================================================ */
+  function backupPayload() {
+    var d = JSON.parse(JSON.stringify(db));
+    delete d.cloudSync;
+    return d;
+  }
+  function cloudReady() {
+    return !!(cloudDb && db.cloudSync && db.cloudSync.enabled && db.cloudSync.syncId);
+  }
+
   window.scheduleDailyCloudBackup = function() {
     try {
-      if (!cloudDb || !db.cloudSync || !db.cloudSync.enabled || !db.cloudSync.syncId) return;
+      if (!cloudReady() || !cloudInitialSyncDone) return;
       var today = new Date().toISOString().slice(0, 10);
-      if (db.__lastCloudBackupDate === today) return;
-      var safeData = JSON.parse(JSON.stringify(db));
-      cloudDb.collection('workshops').doc(db.cloudSync.syncId)
-        .collection('backups').doc(today).set(safeData)
-        .then(function() {
-          db.__lastCloudBackupDate = today;
-          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); } catch (e) { /* تجاهل */ }
-        }).catch(function() { /* تجاهل */ });
-    } catch (e) { /* تجاهل */ }
+      if (db.__lastCloudBackupDate === today || window.__dailyCloudBackupRunning) return;
+      window.__dailyCloudBackupRunning = true;
+      csWriteBackupText(today, JSON.stringify(backupPayload()), {
+        customers: (db.customers || []).length, orders: (db.orders || []).length
+      }).then(function() {
+        db.__lastCloudBackupDate = today;
+        saveDB();
+      }).catch(function() { /* تجاهل */ }).then(function() {
+        window.__dailyCloudBackupRunning = false;
+      });
+    } catch (e) { window.__dailyCloudBackupRunning = false; }
   };
 
   window.backupNowToCloud = async function() {
-    if (!cloudDb || !db.cloudSync || !db.cloudSync.enabled || !db.cloudSync.syncId) {
+    if (!cloudReady()) {
       toast('المزامنة السحابية لازم تكون مفعّلة الأول');
       return;
     }
     try {
       var key = new Date().toISOString().replace(/[:.]/g, '-');
-      var safeData = JSON.parse(JSON.stringify(db));
-      await cloudDb.collection('workshops').doc(db.cloudSync.syncId)
-        .collection('backups').doc(key).set(safeData);
+      await csWriteBackupText(key, JSON.stringify(backupPayload()), {
+        customers: (db.customers || []).length, orders: (db.orders || []).length
+      });
       toast('✅ اتحفظت نسخة احتياطية سحابية دلوقتي');
     } catch (e) {
       toast('⚠️ فشل حفظ النسخة: ' + (e && (e.code || e.message) || 'خطأ'));
@@ -123,7 +75,7 @@
   };
 
   window.listCloudBackups = async function() {
-    if (!cloudDb || !db.cloudSync || !db.cloudSync.enabled || !db.cloudSync.syncId) {
+    if (!cloudReady()) {
       toast('المزامنة السحابية لازم تكون مفعّلة الأول');
       return;
     }
@@ -131,8 +83,7 @@
     if (!box) return;
     box.innerHTML = '<p class="meta">⏳ جاري التحميل...</p>';
     try {
-      var qs = await cloudDb.collection('workshops').doc(db.cloudSync.syncId)
-        .collection('backups').orderBy('updatedAt', 'desc').limit(30).get();
+      var qs = await csWref().collection('backups').orderBy('updatedAt', 'desc').limit(30).get();
       if (qs.empty) {
         box.innerHTML = '<p class="meta">لا توجد نسخ احتياطية سحابية بعد.</p>';
         return;
@@ -140,38 +91,40 @@
       var rows = [];
       qs.forEach(function(doc) {
         var d = doc.data();
-        var custN = (d.customers || []).length;
-        var ordN = (d.orders || []).length;
+        var custN = Array.isArray(d.customers) ? d.customers.length : (d.customers || 0);
+        var ordN = Array.isArray(d.orders) ? d.orders.length : (d.orders || 0);
         var dt = d.updatedAt ? new Date(d.updatedAt).toLocaleString('ar-EG') : doc.id;
         rows.push('<div class="card" style="padding:10px;margin-bottom:8px;">' +
           '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">' +
-          '<div><b>' + doc.id + '</b><br><span class="meta">' + dt +
+          '<div><b>' + escapeHtml(doc.id) + '</b><br><span class="meta">' + escapeHtml(dt) +
           ' — ' + custN + ' عميل / ' + ordN + ' طلب</span></div>' +
-          '<button class="btn sm outline" onclick="restoreCloudBackup(\'' + doc.id + '\')">استرجاع</button>' +
+          '<button class="btn sm outline" onclick="restoreCloudBackup(\'' + escapeHtml(doc.id) + '\')">استرجاع</button>' +
           '</div></div>');
       });
       box.innerHTML = rows.join('');
     } catch (e) {
       box.innerHTML = '<p class="meta">⚠️ تعذر تحميل القائمة: ' +
-        (e && (e.code || e.message) || 'خطأ غير معروف') + '</p>';
+        escapeHtml(e && (e.code || e.message) || 'خطأ غير معروف') + '</p>';
     }
   };
 
   window.restoreCloudBackup = async function(backupId) {
     var ok = await appConfirm('هل تريد استرجاع النسخة الاحتياطية بتاريخ ' + backupId +
-      '؟ سيتم استبدال كل البيانات الحالية على هذا الجهاز بها.',
+      '؟ سيتم استبدال كل البيانات الحالية (على هذا الجهاز وعلى السحابة) بها.',
       { okText: 'استرجاع', cancelText: 'إلغاء', danger: true });
     if (!ok) return;
     try {
-      var docSnap = await cloudDb.collection('workshops').doc(db.cloudSync.syncId)
-        .collection('backups').doc(backupId).get();
-      if (!docSnap.exists) { toast('⚠️ النسخة دي مش موجودة'); return; }
-      var restored = docSnap.data();
+      toast('⏳ جاري تحميل النسخة...');
+      var text = await csReadBackupText(backupId);
+      if (!text) { toast('⚠️ النسخة دي مش موجودة'); return; }
+      var restored = JSON.parse(text);
+      try { saveConflictBackup(db); } catch (e) { /* تجاهل */ }
       var mySettings = db.cloudSync;
       db = restored;
       db.cloudSync = mySettings;
       fillMissingDefaults();
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); } catch (e) { /* تجاهل */ }
+      saveDB();        // الفروقات (محذوف/معدّل) بتتبعت للسحابة تلقائيًا
+      flushSaveDB();
       renderAll();
       toast('✅ تم استرجاع النسخة الاحتياطية بنجاح');
     } catch (e) {
@@ -193,15 +146,10 @@
     );
     if (!ok) return;
     try {
-      var newSyncId = randomSyncId();
-      var safeData = JSON.parse(JSON.stringify(db));
-      await cloudDb.collection('workshops').doc(newSyncId).set(safeData);
-      db.cloudSync.syncId = newSyncId;
+      if (typeof cloudUnsub === 'function') { cloudUnsub(); cloudUnsub = null; }
+      db.cloudSync.syncId = randomSyncId();
+      JalabaStore.resetCloudSnap();      // المساحة الجديدة فاضية ⟵ كل السجلات هتترفع
       saveDB(true);
-      if (typeof cloudUnsub === 'function') {
-        cloudUnsub();
-        cloudUnsub = null;
-      }
       initCloudSync();
       if (typeof renderCloudSyncCard === 'function') renderCloudSyncCard();
       toast('✅ اتعمل رمز ربط جديد — انسخه واحفظه في مكان آمن فورًا');

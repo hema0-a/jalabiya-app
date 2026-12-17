@@ -357,12 +357,10 @@
     // استخدم دالة saveDB للتحديث
     if (typeof window.saveDB === 'function') {
       window.saveDB(true);
+      if (typeof window.flushSaveDB === 'function') { try { window.flushSaveDB(); } catch (e) { /* تجاهل */ } }
     } else {
-      try {
-        localStorage.setItem('jalaba_db_v1', JSON.stringify(window.db));
-      } catch (e) {
-        console.error('فشل الحفظ:', e);
-      }
+      // saveDB دايمًا موجودة في التطبيق؛ الفرع ده احتياطي فقط
+      console.error('saveDB غير متاحة — لم يتم حفظ النسخة المسترجعة');
     }
     
     if (typeof window.toast === 'function') {
