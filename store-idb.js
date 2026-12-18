@@ -189,7 +189,6 @@
           }
           db = parsed;
           Store.cloudSnap = { main: null }; COLLECTIONS.forEach(function (c) { Store.cloudSnap[c] = {}; });
-          if (db) Store._baselined = true;
           return db;
         }
       }
@@ -202,8 +201,8 @@
         }
         if (loaded.sync) Store.sync = Object.assign({ lastPull: {}, mainAppliedAt: 0, lastPushedMetaAt: 0 }, loaded.sync);
       }
-      Store._baselined = true;
-      return db;
+      return db;   // _baselined بيتفعّل في rebaseline() بعد ما الإقلاع يخلّص
+
     } catch (e) {
       console.warn('[store] فشل تحميل IndexedDB — fallback لـ localStorage', e);
       Store.available = false;
@@ -283,9 +282,19 @@
   };
   Store.persistNow = Store.persist;
 
+  // بعد ما التطبيق يخلّص إقلاعه (وملء الحقول الافتراضية الناقصة) نثبّت الحالة الحالية كنقطة أساس،
+  // عشان تكملة الحقول الافتراضية ما تتحسبش "تعديل مستخدم" وما يتختمش لها updatedAt جديد.
+  Store.rebaseline = function (db) {
+    if (!db) return;
+    rebuildLocalSnap(db);
+    Store._lastUpdatedAt = db.updatedAt;
+    Store._baselined = true;
+  };
+
   // ختم updatedAt لسجل واحد فورًا (قبل ما نقارنه بنسخة جاية من السحابة) —
   // عشان تعديل محلي لسه ما اتحفظش ما يخسرش قدام تعديل أقدم منه وصل من جهاز تاني.
   Store.stampItem = function (col, it) {
+    if (!Store._baselined) return;
     var snap = Store.localSnap[col] || {}, prev = snap[String(it.id)];
     if (prev !== undefined) {
       if (snapH(prev) !== hash(JSON.stringify(it)) && !(num(it.updatedAt) > snapU(prev))) it.updatedAt = Math.max(Date.now(), snapU(prev) + 1);

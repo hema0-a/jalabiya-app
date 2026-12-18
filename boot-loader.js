@@ -46,13 +46,56 @@
     'customer-picker.js'
   ];
 
+  // ---------- إعادة تشغيل مستمعات DOMContentLoaded / load ----------
+  // السكربتات بتتحمّل هنا بعد ما الصفحة خلصت تحميل، فأحداث DOMContentLoaded وload فاتت.
+  // 22 ملف ميزات بتبني واجهتها جواها. فبنجمع المستمعات اللي بتتسجّل، وبعد ما كل السكربتات
+  // تتنفّذ بنشغّلها بنفس ترتيب التسجيل — زي ما كان بيحصل بالظبط في التحميل العادي.
+  var queued = [], flushed = false, realState = null, hooked = false;   // realState بتتقرأ وقت التشغيل (مش وقت تحميل المحمّل نفسه)
+  var origDoc = document.addEventListener, origWin = window.addEventListener;
+  function hookEvents() {
+    realState = document.readyState;
+    if (realState === 'loading') return;                     // لسه الحدث ما فاتش — التحميل العادي يكفي
+    hooked = true;
+    document.addEventListener = function (type, fn, opts) {
+      if (!flushed && type === 'DOMContentLoaded' && fn) { queued.push({ t: document, type: type, fn: fn }); return; }
+      return origDoc.apply(this, arguments);
+    };
+    window.addEventListener = function (type, fn, opts) {
+      if (!flushed && type === 'load' && fn && realState === 'complete') { queued.push({ t: window, type: type, fn: fn }); return; }
+      return origWin.apply(this, arguments);
+    };
+    // بعض الملفات بتسأل document.readyState: لو 'loading' بتسجّل مستمع بدل ما تشتغل فورًا — وده الترتيب الأصلي.
+    // فنخلّيها تشوف 'loading' لحد ما كل السكربتات تتحمّل، وبعدها نرجّع الحقيقي.
+    try { Object.defineProperty(document, 'readyState', { configurable: true, get: function () { return 'loading'; } }); } catch (e) { }
+  }
+  function flushEvents() {
+    flushed = true;
+    if (hooked) {
+      try { delete document.readyState; } catch (e) { }
+      try { delete document.addEventListener; delete window.addEventListener; } catch (e) { }
+    }
+    queued.forEach(function (q) {
+      try {
+        var ev = new Event(q.type);
+        if (typeof q.fn === 'function') q.fn.call(q.t, ev); else if (q.fn && q.fn.handleEvent) q.fn.handleEvent(ev);
+      } catch (e) { console.error('[boot] خطأ في مستمع ' + q.type, e); }
+    });
+    queued = [];
+    // ثبّت نقطة الأساس بعد ما كل شيء (ملء الافتراضيات، الميزات) يخلّص إقلاع
+    setTimeout(function () { try { if (window.JalabaStore && JalabaStore.available && window.db) JalabaStore.rebaseline(window.db); } catch (e) { } }, 1500);
+  }
+
   function start(loadedDb) {
     window.__jalabaLoadedDb = loadedDb || null;
+    hookEvents();
+    var remaining = SCRIPTS.length;
+    function done() { if (--remaining === 0) flushEvents(); }
     SCRIPTS.forEach(function (src) {
       var s = document.createElement('script');
       s.src = src;
       s.async = false;                       // تنفيذ بالترتيب حتى مع التحميل المتوازي
-      s.onerror = function () { console.error('[boot] تعذّر تحميل ' + src); };
+      s.onload = done;
+      s.onerror = function () { console.error('[boot] تعذّر تحميل ' + src); done(); };
       document.body.appendChild(s);
     });
   }
