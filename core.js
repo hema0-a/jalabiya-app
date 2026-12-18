@@ -248,11 +248,14 @@ function flushSaveDB(){
     JalabaStore.persist(db).then(function(ok){
       if(ok === false){
         console.warn('تعذر الحفظ المحلي — هنعيد المحاولة');
+        window.__saveFailed = true;
         if(!storageErrShown){ storageErrShown = true; try{ toast('⚠️ تعذر الحفظ على الجهاز — صدّر نسخة احتياطية'); }catch(e){} }
         clearTimeout(saveDBTimer); saveDBTimer = setTimeout(flushSaveDB, 4000);
-      } else if(saveDBVersion === v){
-        saveDBPending = false;
+      } else {
+        window.__saveFailed = false;
+        if(saveDBVersion === v) saveDBPending = false;
       }
+      try{ if(window.__storageGuard) window.__storageGuard.afterFlush(); }catch(e){}
     });
     return;
   }

@@ -22,6 +22,8 @@
 
   function pendingNow() {
     // saveDBPending معرّفة بـ let في core.js — بنقراها كمتغيّر عام لو موجودة
+    // مع IndexedDB الحفظ غير متزامن: "معلّق" لحظة الحفظ لا يعني فشل. الفشل الحقيقي بتعلّمه core.js في __saveFailed.
+    try { if (window.JalabaStore && JalabaStore.available) return window.__saveFailed === true; } catch (e) { /* تجاهل */ }
     try { return typeof saveDBPending !== 'undefined' && saveDBPending === true; } catch (e) { return false; }
   }
 
@@ -39,7 +41,7 @@
       'padding:10px 12px;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;' +
       'font-weight:700;font-size:14px;line-height:1.6;direction:rtl;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.35)';
     var msg = document.createElement('span');
-    msg.textContent = '⚠️ مساحة التخزين في المتصفح ممتلئة — آخر تعديلاتك غير محفوظة! صدّر نسخة احتياطية الآن قبل ما تقفل الصفحة.';
+    msg.textContent = '⚠️ تعذّر حفظ آخر تعديلاتك على هذا الجهاز (المساحة ممتلئة أو المتصفح يمنع التخزين)! صدّر نسخة احتياطية الآن قبل ما تقفل الصفحة.';
     var btn = document.createElement('button');
     btn.type = 'button';
     btn.textContent = '💾 تصدير نسخة الآن';
