@@ -18,7 +18,7 @@
    - الأمان: Firebase Auth (إيميل/كلمة مرور) + قواعد firestore.rules.
    ============================================================ */
 
-var CS = { pushStage: '', pushTimeout: 45000, lastErr: '', stage: 'idle', watchdog: null, pushing: false, pushAgain: false, uid: null, unsubs: [], authUnsub: null, renderT: null, startedKey: null };
+var CS = { pushCalls: 0, sched: 0, lastTry: 0, lastOk: 0, skip: '', healTimer: null, firstDone: null, pushStage: '', pushTimeout: 45000, lastErr: '', stage: 'idle', watchdog: null, pushing: false, pushAgain: false, uid: null, unsubs: [], authUnsub: null, renderT: null, startedKey: null };
 
 function csCols() { return JalabaStore.COLLECTIONS; }
 function csWref() { return cloudDb.collection('workshops').doc(db.cloudSync.syncId); }
@@ -50,8 +50,17 @@ var CS_MAIN_SKIP = ['cloudSync', 'members', 'schemaVersion', 'metaUpdatedAt', 's
 
 function csStrip(o) { delete o._ts; delete o._open; delete o._del; return o; }
 
+/* ---------- تشخيص يظهر في بطاقة المزامنة ---------- */
+function csDiagText() {
+  var seen = CS.seen ? Object.keys(CS.seen).length : 0, ago = function (t) { return t ? Math.round((Date.now() - t) / 1000) + 's' : '-'; };
+  return 'v2.5 init=' + (cloudInitialSyncDone ? 1 : 0) + ' seen=' + seen + '/' + (csCols().length + 1) + ' pushing=' + (CS.pushing ? 1 : 0) +
+    ' stage=' + (CS.pushStage || '-') + ' calls=' + CS.pushCalls + ' sched=' + CS.sched + ' try=' + ago(CS.lastTry) + ' ok=' + ago(CS.lastOk) +
+    ' skip=' + (CS.skip || '-') + ' online=' + navigator.onLine + (CS.lastErr ? ' err=' + CS.lastErr : '');
+}
+
 /* ---------- جدولة الرفع ---------- */
 function scheduleCloudPush() {
+  CS.sched++;
   if (!db || !db.cloudSync || !db.cloudSync.enabled || cloudApplyingRemote) return;
   if (!cloudDb) { cloudPushDeferred = true; return; }
   clearTimeout(cloudPushTimer);
@@ -60,8 +69,10 @@ function scheduleCloudPush() {
 
 /* ---------- الرفع: فروقات فقط ---------- */
 async function pushToCloud() {
-  if (!cloudDb || !db.cloudSync || !db.cloudSync.syncId) return;
+  CS.pushCalls++; CS.lastTry = Date.now();
+  if (!cloudDb || !db.cloudSync || !db.cloudSync.syncId) { CS.skip = 'no-cloud'; return; }
   if (!cloudInitialSyncDone) {
+    CS.skip = 'initial-sync-not-done';
     // لسه ما استلمناش حالة السحابة — الرفع دلوقتي ممكن يكتب فوق بيانات أحدث. نستنى.
     if (cloudPushWaitRetries > 20) { cloudPushDeferred = true; cloudStatusChanged(); return; }
     cloudPushWaitRetries++;
@@ -70,8 +81,9 @@ async function pushToCloud() {
     return;
   }
   cloudPushWaitRetries = 0;
-  if (!navigator.onLine) { cloudStatusChanged(); return; }
-  if (CS.pushing) { CS.pushAgain = true; return; }
+  if (!navigator.onLine) { CS.skip = 'offline'; cloudStatusChanged(); return; }
+  if (CS.pushing) { CS.pushAgain = true; CS.skip = 'busy'; return; }
+  CS.skip = '';
   CS.pushing = true;
   try {
     do {
@@ -89,6 +101,7 @@ async function pushToCloud() {
     var rest = JalabaStore.diffCloud(db, csMainPart);
     cloudPendingChanges = !!(rest.total || rest.mainChanged);
     if (!cloudPendingChanges) cloudPendingChangesCount = 0;
+    CS.lastOk = Date.now(); CS.pushStage = '';
     markSyncedNow();
     if (typeof scheduleDailyCloudBackup === 'function') scheduleDailyCloudBackup();
   } catch (e) {
@@ -299,6 +312,7 @@ async function csStart(user) {
     cloudStatusChanged();
   }, 40000);
 
+  clearTimeout(CS.fbTimer); CS.fbTimer = setTimeout(function () { csFallbackLoad().catch(csOnErr); }, 20000);
   var ref = csWref(), snap;
   CS.stage = 'قراءة مستند الورشة';
   try {
@@ -329,19 +343,20 @@ function csAttach(ref) {
   CS.unsubs.forEach(function (f) { try { f(); } catch (e) { } });
   CS.unsubs = [];
   var seen = {}, need = csCols().length + 1;
-  CS.seen = seen;
+  CS.seen = seen; CS.attachRef = ref;
   function firstDone(key, fromCache) {
     if (fromCache || seen[key]) return;
     seen[key] = true;
     if (Object.keys(seen).length === need) {
       cloudInitialSyncDone = true;
-      clearTimeout(CS.watchdog);
+      clearTimeout(CS.watchdog); clearTimeout(CS.fbTimer);
       flushDeferredCloudPush();
       markSyncedNow();
       cloudStatusChanged();
       scheduleCloudPush();   // أي تعديل محلي معلّق (أوفلاين / ترحيل) يتبعت دلوقتي
     }
   }
+  CS.firstDone = firstDone;
   CS.unsubs.push(ref.onSnapshot(function (s) {
     var fc = !!(s.metadata && s.metadata.fromCache);
     cloudStatus = fc ? 'connecting' : 'online';
@@ -368,6 +383,38 @@ function csAttach(ref) {
       firstDone(c, fc);
     }, csOnErr));
   });
+}
+
+// لو البث المباشر ما وصلش لحد ما المهلة تخلص، نجيب الأجزاء الناقصة بطلب مباشر عادي (get) ونكمّل
+async function csFallbackLoad() {
+  var ref = CS.attachRef, S = JalabaStore;
+  if (!ref || cloudInitialSyncDone || !CS.seen || !CS.firstDone) return;
+  CS.stage = 'تحميل بديل (get) للأجزاء الناقصة';
+  var jobs = [];
+  if (!CS.seen['__main']) jobs.push(ref.get().then(function (s) { if (s.exists) csApplyMain(s.data()); CS.firstDone('__main', false); }));
+  csCols().forEach(function (c) {
+    if (CS.seen[c]) return;
+    var wm = csNum(S.sync.lastPull[c]);
+    jobs.push(ref.collection(c).where('_ts', '>=', firebase.firestore.Timestamp.fromMillis(wm)).get().then(function (qs) {
+      var items = [], maxTs = wm;
+      qs.forEach(function (d) { var x = d.data(); var t = x._ts && x._ts.toMillis ? x._ts.toMillis() : 0; if (t > maxTs) maxTs = t; if (x.id == null) x.id = d.id; items.push(x); });
+      if (items.length) csApplyRemote(c, items);
+      if (maxTs > wm) { S.sync.lastPull[c] = maxTs; S.saveSyncState(); }
+      CS.firstDone(c, false);
+    }));
+  });
+  await Promise.allSettled(jobs);
+}
+
+// فحص ذاتي كل 15 ثانية: لو فيه تعديل معلّق والرفع مش شغّال نعيد المحاولة
+if (!CS.healTimer) {
+  CS.healTimer = setInterval(function () {
+    try {
+      if (db && db.cloudSync && db.cloudSync.enabled && cloudDb && cloudPendingChanges && !CS.pushing && navigator.onLine) {
+        if (cloudInitialSyncDone) pushToCloud(); else csFallbackLoad();
+      }
+    } catch (e) { /* تجاهل */ }
+  }, 15000);
 }
 
 function csOnErr(e) {

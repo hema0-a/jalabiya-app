@@ -593,7 +593,8 @@ function renderCloudSyncStatusBadge(){
     error: ['🔴','خطأ في الاتصال — تحقق من الإنترنت والإعدادات','var(--danger)']
   };
   let status = cloudStatus;
-  if(db && db.cloudSync && db.cloudSync.enabled && (!navigator.onLine || cloudPendingChanges)) status = 'pending';
+  // الخطأ الحقيقي له أولوية على "معلّق" — وإلا رسالة السبب كانت بتتخبّى ورا العدّاد
+  if(db && db.cloudSync && db.cloudSync.enabled && (!navigator.onLine || cloudPendingChanges) && !(cloudStatus==='error' && cloudConsecutiveFailures>=2)) status = 'pending';
   const [ic,label,color] = map[status]||map.off;
   const countSuffix = (status==='pending' && cloudPendingChangesCount>0) ? ` (${cloudPendingChangesCount} تعديل معلّق)` : '';
   el.innerHTML = `<span style="color:${color};font-weight:700;">${ic} ${label}${countSuffix}</span>`;
@@ -609,6 +610,8 @@ function renderCloudSyncStatusBadge(){
         <p class="meta" style="color:var(--danger);margin-top:6px;">⚠️ فشلت المزامنة ${cloudConsecutiveFailures} مرات متتالية. السبب: ${escapeHtml(cloudLastError||'غير معروف')}</p>
         <button class="btn sm outline" onclick="retryCloudSyncNow()">🔁 إعادة المحاولة الآن</button>
       `;
+    } else if((status==='pending' || status==='connecting') && typeof csDiagText==='function'){
+      errorBox.innerHTML = `<p class="meta" dir="ltr" style="font-size:11px;opacity:.75;margin-top:6px;word-break:break-all;">🔍 ${escapeHtml(csDiagText())}</p>`;
     } else {
       errorBox.innerHTML = '';
     }
