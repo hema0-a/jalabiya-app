@@ -42,10 +42,13 @@
     const ym = currentYM();
     const val = netWorth();
     const entry = db.netWorthHistory.find(h=>h.ym===ym);
-    if(entry) entry.value = val;
-    else db.netWorthHistory.push({ym, value:val});
-    if(db.netWorthHistory.length>24) db.netWorthHistory = db.netWorthHistory.slice(-24);
-    saveDB();
+    // [إصلاح] الدالة دي بتتنده من كل renderAll — كانت بتعمل saveDB() كل مرة حتى لو القيمة ما اتغيرتش،
+    // فكل رسم للشاشة كان بيعدّ "تعديل معلّق" جديد ويطلق رفع للسحابة (حلقة لا تنتهي). دلوقتي بنحفظ بس لو فيه تغيير فعلي.
+    let changed = false;
+    if(entry){ if(entry.value !== val){ entry.value = val; changed = true; } }
+    else { db.netWorthHistory.push({ym, value:val}); changed = true; }
+    if(db.netWorthHistory.length>24){ db.netWorthHistory = db.netWorthHistory.slice(-24); changed = true; }
+    if(changed) saveDB();
     return val;
   }
 
