@@ -18,13 +18,20 @@
    - الأمان: Firebase Auth (إيميل/كلمة مرور) + قواعد firestore.rules.
    ============================================================ */
 
-var CS = { lastErr: '', stage: 'idle', watchdog: null, pushing: false, pushAgain: false, uid: null, unsubs: [], authUnsub: null, renderT: null, startedKey: null };
+var CS = { pushStage: '', pushTimeout: 45000, lastErr: '', stage: 'idle', watchdog: null, pushing: false, pushAgain: false, uid: null, unsubs: [], authUnsub: null, renderT: null, startedKey: null };
 
 function csCols() { return JalabaStore.COLLECTIONS; }
 function csWref() { return cloudDb.collection('workshops').doc(db.cloudSync.syncId); }
 function csDocId(id) { return String(id).replace(/\//g, '%2F'); }
 function csTs() { return firebase.firestore.FieldValue.serverTimestamp(); }
 function csNum(x) { return Number(x) || 0; }
+// أي خطوة شبكة/تخزين ممكن تتعلّق بصمت — نحط لها مهلة عشان الرفع ما يفضلش "معلّق" للأبد من غير ما نعرف السبب
+function csTimeout(p, ms, label) {
+  return new Promise(function (res, rej) {
+    var t = setTimeout(function () { var e = new Error('تعطّل الرفع (لا رد خلال ' + Math.round(ms / 1000) + ' ثانية) عند: ' + label); e.code = 'push-timeout'; rej(e); }, ms);
+    Promise.resolve(p).then(function (v) { clearTimeout(t); res(v); }, function (e) { clearTimeout(t); rej(e); });
+  });
+}
 
 // الجزء اللي بيروح للمستند الرئيسي: كل حاجة غير القوائم، من غير إعدادات الاتصال (خاصة بالجهاز)
 // ومن غير حقول الدالة السحابية (serverState)
@@ -69,7 +76,9 @@ async function pushToCloud() {
   try {
     do {
       CS.pushAgain = false;
-      await JalabaStore.persistNow(db); // يختم updatedAt للسجلات المعدّلة قبل المقارنة
+      CS.pushStage = 'الحفظ المحلي';
+      try { await csTimeout(JalabaStore.persistNow(db), 8000, 'الحفظ المحلي على الجهاز'); } catch (pe) { console.warn('[push] الحفظ المحلي تأخر — نكمّل', pe); } // يختم updatedAt قبل المقارنة
+      CS.pushStage = 'مقارنة التغييرات';
       var d = JalabaStore.diffCloud(db, csMainPart);
       if (!d.total && !d.mainChanged) break;
       await csWriteChanges(d);
@@ -117,14 +126,16 @@ async function csWriteChanges(d) {
       batch.set(o.ref, o.data);
       slice.push(o); n++; bytes += o.size;
     }
-    await batch.commit();
+    CS.pushStage = 'إرسال ' + slice.length + ' سجل إلى Firebase';
+    await csTimeout(batch.commit(), CS.pushTimeout, CS.pushStage);
     slice.forEach(function (o) { S.markCloud(o.col, o.id, o.entry); });
   }
   if (d.mainChanged) {
     var part = csMainPart(db), at = Date.now();
     part.schemaVersion = 2;
     part.metaUpdatedAt = at;
-    await ref.set(part, { merge: true });
+    CS.pushStage = 'إرسال الإعدادات إلى Firebase';
+    await csTimeout(ref.set(part, { merge: true }), CS.pushTimeout, CS.pushStage);
     S.markCloudMain(d.mainHash);
     S.sync.lastPushedMetaAt = at;
     S.sync.mainAppliedAt = Math.max(S.sync.mainAppliedAt, at);
