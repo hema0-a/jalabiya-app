@@ -292,7 +292,7 @@ async function csStart(user) {
     if (cloudInitialSyncDone) return;
     cloudStatus = 'error'; cloudConsecutiveFailures = Math.max(2, cloudConsecutiveFailures);
     var missing = ['__main'].concat(csCols()).filter(function (k) { return !(CS.seen && CS.seen[k]); });
-    cloudLastError = '[v2.3] لا يوجد رد من Firebase — توقّف عند المرحلة: ' + CS.stage + ' (online=' + navigator.onLine + ')' +
+    cloudLastError = '[v2.4] لا يوجد رد من Firebase — توقّف عند المرحلة: ' + CS.stage + ' (online=' + navigator.onLine + ')' +
       (missing.length ? ' (لم يصل: ' + missing.join('، ') + ')' : '') +
       (CS.lastErr ? ' | آخر خطأ من Firebase: ' + CS.lastErr : '') +
       '. جرّب شبكة أخرى (واي فاي بدل بيانات الموبايل أو العكس) ثم اضغط إعادة المحاولة.';
@@ -407,7 +407,8 @@ function initCloudSync() {
     cloudApp = firebase.apps && firebase.apps.length ? firebase.apps[0] : firebase.initializeApp(db.cloudSync.firebaseConfig);
     cloudDb = firebase.firestore();
     // بعض الشبكات (خصوصًا بيانات الموبايل) بتقطع اتصال البث المباشر؛ نخلي Firestore يكتشف ذلك ويتحول لـ long-polling
-    try { cloudDb.settings({ experimentalAutoDetectLongPolling: true, merge: true }); } catch (e) { /* الإعداد اتطبق قبل كده */ }
+    // نجبر long-polling (مش اكتشاف تلقائي): الكتابة كانت بتتعلّق بصمت على بعض الشبكات مع البث المباشر
+    try { cloudDb.settings({ experimentalForceLongPolling: true, merge: true }); } catch (e) { /* الإعداد اتطبق قبل كده */ }
     // ملاحظة: عمدًا لا نفعّل enablePersistence — التطبيق عنده تخزينه المحلي (IndexedDB) وطابور تعديلاته،
     // وكاش Firestore المتزامن بين التبويبات كان ممكن يعلّق الاستلام لو فيه تبويب/نافذة قديمة مفتوحة.
     if (cloudUnsub) { try { cloudUnsub(); } catch (e) { } }
