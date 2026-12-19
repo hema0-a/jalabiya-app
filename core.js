@@ -1985,7 +1985,7 @@ function renderCustomers(){
         <button class="btn sm outline" onclick="openOrderModal(null,'${c.id}')">➕ طلب جديد</button>
         <button class="btn sm outline" onclick="printMeasurementCard('${c.id}')">🖨️ بطاقة المقاسات</button>
         <button class="btn sm accent" onclick="shareMeasurementCard('${c.id}')">📲 مشاركة واتساب</button>
-        <button class="btn sm outline" onclick="openCustomerHistory('${c.id}')">📜 السجل</button>
+        <button class="btn sm outline" onclick="openCustomerHistory('${c.id}')">📁 ملف العميل</button>
         <button class="btn sm danger" onclick="deleteCustomer('${c.id}')">🗑️ حذف</button>
       </div>
     </div>`;
