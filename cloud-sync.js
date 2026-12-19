@@ -38,6 +38,9 @@ function csTimeout(p, ms, label) {
 function csMainPart(d) {
   var m = JalabaStore.mainPart(d);
   delete m.cloudSync;
+  // [توفير كتابات] updatedAt بيتغيّر مع كل saveDB حتى لو الإعدادات ما اتغيرتش، فكان بيخلّي المستند الرئيسي
+  // يتكتب في Firestore مع كل تعديل (حتى تعديل طلب واحد). ترتيب الأحدث-يكسب للإعدادات بيعتمد على metaUpdatedAt مش على ده.
+  delete m.updatedAt;
   if (m.pushNotify) {
     m.pushNotify = Object.assign({}, m.pushNotify);
     delete m.pushNotify.notifiedOrderIds;
