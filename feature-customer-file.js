@@ -260,7 +260,7 @@
     els.forEach(function (e) { e.style.display = 'none'; });
   }
 
-  function addFile(id) {
+  function addFile(id, standalone) {
     var box = document.getElementById('modalBox');
     var c = (typeof customerById === 'function') ? customerById(id) : null;
     if (!box || !c) return;
@@ -274,7 +274,8 @@
     wrap.innerHTML =
       '<div class="section-title">📁 ملف العميل</div>' +
       '<div class="cf-chips"><span class="cf-chip">💼 إجمالي قيمة الطلبات: ' + money(d.totalBilled) + ' ج.م</span>' +
-      (last ? '<span class="cf-chip">🕒 آخر دفعة: ' + esc(fmtDate(last.p.date)) + ' — ' + money(last.p.amount) + ' ج.م</span>' : '') + '</div>' +
+      (last ? '<span class="cf-chip">🕒 آخر دفعة: ' + esc(fmtDate(last.p.date)) + ' — ' + money(last.p.amount) + ' ج.م</span>' : '') +
+      (standalone ? '<span class="cf-chip">💵 المدفوع: ' + money(d.totalPaid) + ' ج.م</span><span class="cf-chip">⏳ المتبقي: ' + money(d.totalRemaining) + ' ج.م</span>' : '') + '</div>' +
       '<div class="cf-tabs"><button type="button" class="cf-tab active" data-tab="orders">🧵 الطلبات (' + d.rows.length + ')</button>' +
       '<button type="button" class="cf-tab" data-tab="pays">💵 الدفعات (' + d.allPays.length + ')</button></div>' +
       '<div class="cf-pane" data-pane="orders">' + ordersPaneHtml(d) + '</div>' +
@@ -305,12 +306,67 @@
     if (h) h.textContent = '📁 ملف ' + c.name;
   }
 
+  /* ---------- نافذة مستقلة (لو نافذة السجل الأصلية فشلت أو ماظهرتش) ---------- */
+  function openStandalone(id) {
+    var c = (typeof customerById === 'function') ? customerById(id) : null;
+    if (!c) { if (typeof toast === 'function') toast('العميل ده مبقاش موجود — حدّث الصفحة'); return; }
+    try {
+      openModal('<div class="modal-head"><h3>📁 ملف ' + esc(c.name) + '</h3><button class="modal-close" onclick="closeModal()">✕</button></div>');
+      addFile(id, true);
+    } catch (e) {
+      console.warn('[customer-file] standalone', e);
+      if (typeof toast === 'function') toast('تعذّر فتح ملف العميل: ' + ((e && e.message) || e));
+    }
+  }
+
+  function modalIsOpen() {
+    var box = document.getElementById('modalBox');
+    var ov = box && box.closest ? box.closest('.modal-overlay') : null;
+    return !!(box && box.firstElementChild && (!ov || ov.classList.contains('active')));
+  }
+
   /* ---------- الربط بالنافذة الموجودة ---------- */
   if (typeof window.openCustomerHistory === 'function') {
     var orig = window.openCustomerHistory;
     window.openCustomerHistory = function (id) {
-      var r = orig.apply(this, arguments);
-      try { addFile(id); } catch (e) { console.warn('[customer-file]', e); }
+      var r, legacyFailed = false;
+      try { r = orig.apply(this, arguments); }
+      catch (e) { legacyFailed = true; console.warn('[customer-file] نافذة السجل الأصلية فشلت:', e); }
+      if (legacyFailed || !modalIsOpen()) { openStandalone(id); return r; }
+      try { addFile(id, false); } catch (e) { console.warn('[customer-file]', e); }
+      return r;
+    };
+  }
+
+  /* ---------- زر "📁 ملف العميل" ظاهر مباشرة في بطاقة العميل ---------- */
+  // الزر الأصلي "📜 السجل" بيتنقل لقائمة "⋮ المزيد". هنا بنسمّيه "📁 ملف العميل" ونرجّعه للصف الظاهر.
+  // بيشتغل بعد باقي الـ wrappers (بما فيهم رفع الزر لحساب الاستقبال)، وبيقبل الاسمين القديم والجديد.
+  function tidyCustomerButtons() {
+    var list = document.getElementById('customersList');
+    if (!list) return;
+    list.querySelectorAll('.card').forEach(function (card) {
+      var row = card.querySelector('.btn-row');
+      if (!row) return;
+      var btn = Array.prototype.slice.call(row.querySelectorAll('button')).filter(function (b) {
+        var t = b.textContent.trim(); return t === '📜 السجل' || t === '📁 ملف العميل';
+      })[0];
+      if (!btn) return;
+      btn.textContent = '📁 ملف العميل';
+      if (btn.closest('.card-more-menu')) {
+        btn.className = 'btn sm outline';
+        btn.removeAttribute('style');
+        var more = Array.prototype.slice.call(row.children).filter(function (b) {
+          return b.tagName === 'BUTTON' && b.textContent.trim() === '⋮ المزيد';
+        })[0];
+        row.insertBefore(btn, more || null);
+      }
+    });
+  }
+  if (typeof window.renderCustomers === 'function') {
+    var origRC = window.renderCustomers;
+    window.renderCustomers = function () {
+      var r = origRC.apply(this, arguments);
+      try { tidyCustomerButtons(); } catch (e) { console.warn('[customer-file] buttons', e); }
       return r;
     };
   }

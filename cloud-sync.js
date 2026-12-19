@@ -219,6 +219,17 @@ function csApplyMain(r) {
   var curHash = S.hash(JSON.stringify(csMainPart(db)));
   var dirty = S.cloudSnap.main !== null && curHash !== S.cloudSnap.main;
   if (dirty && csNum(db.updatedAt) > rt) return;      // إعداداتي المحلية أحدث ⟵ هتتبعت
+  // [منع حلقة إعادة الرسم] كتابتنا إحنا للإعدادات بترجع لنا فورًا كـ"صدى" من Firestore. لو اللي وصل نفس اللي عندنا
+  // بالظبط ماينفعش نعيد رسم الشاشة كلها (كانت سبب حلقة: رسم ⟵ حفظ ⟵ رفع ⟵ صدى ⟵ رسم، وبتعطّل الأزرار مع القوائم الكبيرة).
+  try {
+    var rp = {};
+    Object.keys(r).forEach(function (k) { if (csCols().indexOf(k) >= 0 || CS_MAIN_SKIP.indexOf(k) >= 0) return; rp[k] = r[k]; });
+    if (S.stable(rp) === S.stable(csMainPart(db))) {
+      S.sync.mainAppliedAt = rt;
+      S.markCloudMain(curHash);
+      return;
+    }
+  } catch (e) { /* لو فشلت المقارنة نكمّل بالتطبيق العادي */ }
   cloudApplyingRemote = true;
   try {
     Object.keys(r).forEach(function (k) {
