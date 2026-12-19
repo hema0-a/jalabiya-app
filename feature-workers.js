@@ -277,7 +277,8 @@
     const origRenderAll = renderAll;
     window.renderAll = function(){
       const r = origRenderAll.apply(this, arguments);
-      if(document.getElementById('page-workers')) renderWorkersPage();
+      // [أداء] نرسم الصفحة دي بس لما تكون هي الظاهرة (showPage بيضبط currentPage وبينادي renderAll). لو currentPage مش معرّف نرجع للسلوك القديم.
+      if(document.getElementById('page-workers') && (typeof currentPage==='undefined' || currentPage==='workers')) renderWorkersPage();
       return r;
     };
   }

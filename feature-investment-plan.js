@@ -269,7 +269,8 @@
     const origRenderAll = renderAll;
     window.renderAll = function(){
       const r = origRenderAll.apply(this, arguments);
-      if(document.getElementById('page-investment')) renderInvestmentPage();
+      // [أداء] نرسم الصفحة دي بس لما تكون هي الظاهرة (showPage بيضبط currentPage وبينادي renderAll). لو currentPage مش معرّف نرجع للسلوك القديم.
+      if(document.getElementById('page-investment') && (typeof currentPage==='undefined' || currentPage==='investment')) renderInvestmentPage();
       return r;
     };
   }
