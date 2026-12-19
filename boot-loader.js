@@ -40,6 +40,7 @@
     'feature-daily-workplan.js',
     'feature-fabric-calculator.js',
     'feature-partial-delivery.js',
+    'feature-customer-file.js',
     'pin-lockout.js',
     'backup-guardian.js',
     'storage-guard.js',
