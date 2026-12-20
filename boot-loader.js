@@ -45,7 +45,8 @@
     'pin-lockout.js',
     'backup-guardian.js',
     'storage-guard.js',
-    'customer-picker.js'
+    'customer-picker.js',
+    'feature-client-view.js'
   ];
 
   // ---------- إعادة تشغيل مستمعات DOMContentLoaded / load ----------
