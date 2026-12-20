@@ -604,10 +604,28 @@
       moreBtn.addEventListener('click', function(e) {
         e.stopPropagation();
         document.querySelectorAll('.card-more-menu.open').forEach(function(m) {
-          if (m !== menu) { m.classList.remove('open'); m.style.display = 'none'; }
+          if (m !== menu) {
+            m.classList.remove('open'); m.style.display = 'none';
+            var oc = m.closest('.card'); if (oc) oc.classList.remove('more-open');
+          }
         });
         var isOpen = menu.classList.toggle('open');
         menu.style.display = isOpen ? 'block' : 'none';
+        var thisCard = menu.closest('.card'); if (thisCard) thisCard.classList.toggle('more-open', isOpen);   // [إصلاح] الكارت المفتوح يطلع فوق اللي بعده
+        /* [إصلاح] لو مفيش مكان كفاية تحت الزر (زر + العائم والشريط السفلي بيغطّوا آخر الشاشة) نفتح القائمة لفوق */
+        menu.style.top = '100%'; menu.style.bottom = 'auto'; menu.style.marginTop = '6px'; menu.style.marginBottom = '0';
+        if (isOpen) {
+          var mr = menu.getBoundingClientRect();
+          var safeBottom = window.innerHeight - 100;
+          if (mr.bottom > safeBottom) {
+            var rowTop = row.getBoundingClientRect().top;
+            if (rowTop - mr.height - 6 > 70) {
+              menu.style.top = 'auto'; menu.style.bottom = '100%'; menu.style.marginTop = '0'; menu.style.marginBottom = '6px';
+            } else {
+              window.scrollBy(0, Math.min(mr.bottom - safeBottom, 300));
+            }
+          }
+        }
       });
       row.appendChild(moreBtn);
       row.appendChild(menu);
@@ -620,6 +638,7 @@
       document.querySelectorAll('.card-more-menu.open').forEach(function(m) {
         m.classList.remove('open');
         m.style.display = 'none';
+        var c = m.closest('.card'); if (c) c.classList.remove('more-open');
       });
     });
   }
