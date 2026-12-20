@@ -643,21 +643,33 @@
 
   function maskSensitiveElements() {
     document.querySelectorAll('.meta').forEach(function(el) {
-      if (el.dataset.rcPhone || el.textContent.trim().indexOf('📞') === 0) {
+      // [إصلاح] rcPhone='0' معناها "مش رقم هاتف" (علامة «اتفحص») و'1' معناها رقم هاتف — كان الشرط القديم
+      // (el.dataset.rcPhone) بيعتبر '0' صحيحة فبيخفي كل أسطر .meta (تواريخ وأوصاف...) مش الأرقام بس.
+      if (el.dataset.rcPhone === '1' || el.textContent.trim().indexOf('📞') === 0 || el.dataset.origText) {
         if (displayModeActive) {
+          // [إصلاح تجمّد التطبيق] كان بيعيد كتابة innerHTML في كل استدعاء حتى لو العنصر مخفي بالفعل،
+          // فالـ MutationObserver تحت كان بيشوف التغيير ويستدعي الدالة تاني... بلا نهاية فالتطبيق بيتجمّد.
+          // دلوقتي بنكتب مرة واحدة بس لكل عنصر (علامة masked).
+          if (el.dataset.masked === '1') return;
           if (!el.dataset.origText) el.dataset.origText = el.innerHTML;
           el.innerHTML = '📞 •••••••••';
+          el.dataset.masked = '1';
         } else if (el.dataset.origText) {
           el.innerHTML = el.dataset.origText;
           delete el.dataset.origText;
+          delete el.dataset.masked;
         }
       }
     });
   }
 
-  new MutationObserver(function() {
-    if (displayModeActive) maskSensitiveElements();
-  }).observe(document.getElementById('app'), { childList: true, subtree: true });
+  var displayModeObserver = new MutationObserver(function() {
+    if (displayModeActive) {
+      maskSensitiveElements();
+      displayModeObserver.takeRecords();   // نتجاهل التغييرات اللي الدالة نفسها عملتها
+    }
+  });
+  displayModeObserver.observe(document.getElementById('app'), { childList: true, subtree: true });
 
   var themeBtnForDisplay = document.getElementById('themeToggleBtn');
   if (themeBtnForDisplay && !document.getElementById('displayModeBtn')) {

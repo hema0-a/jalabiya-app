@@ -41,6 +41,7 @@
     'feature-fabric-calculator.js',
     'feature-partial-delivery.js',
     'feature-customer-file.js',
+    'feature-monthly-report-plus.js',
     'pin-lockout.js',
     'backup-guardian.js',
     'storage-guard.js',
