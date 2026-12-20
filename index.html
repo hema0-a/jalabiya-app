@@ -33,6 +33,10 @@ input[type="date"] {
   box-sizing: border-box !important;
 }
 
+/* [إصلاح] قائمة "المزيد": الكارت اللي قائمته مفتوحة لازم يطلع فوق الكروت اللي بعده،
+   وإلا الضغطة (touch→click) كانت بتقع على الكارت اللي تحت القائمة وعناصرها ما بتشتغلش */
+.card.more-open { position:relative !important; z-index:50 !important; }
+
 /* منع قائمة "المزيد" من الخروج */
 .card-more-menu {
   max-width: calc(100vw - 40px) !important;
