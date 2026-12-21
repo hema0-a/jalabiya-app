@@ -1,0 +1,67 @@
+--- a/core.js	2026-12-20 21:28:33.379294737 +0000
++++ b/core.js	2026-12-21 10:21:49.603099127 +0000
+@@ -1745,12 +1745,15 @@
+   wrap.style.display = 'none';
+ 
+   const matchedCustomers = db.customers.filter(c=>
+-    String(c.name||'').toLowerCase().includes(q) || String(c.phone||'').includes(q)
++    (typeof window.smartCustomerMatch==='function')
++      ? window.smartCustomerMatch(c,q)
++      : (String(c.name||'').toLowerCase().includes(q) || String(c.phone||'').includes(q))
+   ).slice(0,8);
+ 
+   const matchedOrders = db.orders.filter(o=>{
+     const label = orderTypeLabel(o).toLowerCase();
+     const c = customerById(o.customerId);
++    if(typeof window.smartOrderMatch==='function') return window.smartOrderMatch(o,c,q);
+     return label.includes(q) || (c && String(c.name||'').toLowerCase().includes(q));
+   }).slice(0,8);
+ 
+@@ -1947,7 +1950,9 @@
+ 
+ function renderCustomers(){
+   const q = (document.getElementById('custSearch').value||'').trim();
+-  let list = db.customers.filter(c=> !q || c.name.includes(q) || (c.phone||'').includes(q) || (c.family||'').includes(q));
++  let list = db.customers.filter(c=> !q || (typeof window.smartCustomerMatch==='function'
++    ? window.smartCustomerMatch(c,q)
++    : (c.name.includes(q) || (c.phone||'').includes(q) || (c.family||'').includes(q))));
+   const vipThreshold = Number(db.vipThreshold)||3;
+   const ordersCountByCustomer = {};
+   db.orders.forEach(o=>{ ordersCountByCustomer[o.customerId] = (ordersCountByCustomer[o.customerId]||0) + 1; });
+@@ -2228,11 +2233,13 @@
+   if(q){
+     list = list.filter(o=>{
+       const c = custById[o.customerId];
++      if(typeof window.smartOrderMatch==='function') return window.smartOrderMatch(o,c,q);
+       return (c && c.name.includes(q)) || orderTypeLabel(o).includes(q);
+     });
+   }
+   if(dateFrom) list = list.filter(o=> o.dateReceived && o.dateReceived>=dateFrom);
+   if(dateTo) list = list.filter(o=> o.dateReceived && o.dateReceived<=dateTo);
++  if(typeof window.ordersExtraApply==='function') list = window.ordersExtraApply(list); // فلاتر سريعة (متبقي/متأخر/مستعجل) + ترتيب
+   list.sort((a,b)=>(b.pinned?1:0)-(a.pinned?1:0)); // الطلبات المثبّتة فوق، مع الحفاظ على الترتيب الأصلي بينها
+ 
+   const summaryBox = document.getElementById('orderDateFilterSummary');
+@@ -2243,7 +2250,7 @@
+     summaryBox.textContent = '';
+   }
+ 
+-  const ordersSigNow = q+'|'+dateFrom+'|'+dateTo+'|'+currentOrderFilter;
++  const ordersSigNow = q+'|'+dateFrom+'|'+dateTo+'|'+currentOrderFilter+'|'+(typeof window.ordersExtraSig==='function' ? window.ordersExtraSig() : '');
+   if(ordersSigNow!==ordersSig){ ordersSig = ordersSigNow; ordersShown = ORDERS_PAGE; }
+   const ordersTotalCount = list.length;
+   const ordersVisible = list.length>ordersShown ? list.slice(0, ordersShown) : list;
+@@ -2317,11 +2324,13 @@
+   if(q){
+     list = list.filter(o=>{
+       const c = customerById(o.customerId);
++      if(typeof window.smartOrderMatch==='function') return window.smartOrderMatch(o,c,q);
+       return (c && c.name.includes(q)) || orderTypeLabel(o).includes(q);
+     });
+   }
+   if(dateFrom) list = list.filter(o=> o.dateReceived && o.dateReceived>=dateFrom);
+   if(dateTo) list = list.filter(o=> o.dateReceived && o.dateReceived<=dateTo);
++  if(typeof window.ordersExtraApply==='function') list = window.ordersExtraApply(list,'kanban'); // فلاتر سريعة + ترتيب
+ 
+   box.innerHTML = `<div class="kanban-wrap">${ORDER_KANBAN_STATUSES.map(status=>{
+     const colAll = list.filter(o=>o.status===status);

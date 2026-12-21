@@ -49,7 +49,8 @@
     'feature-client-view.js',
     'debt-tracker.js',
     'feature-payment-edit.js',
-    'feature-money-check.js'
+    'feature-money-check.js',
+    'feature-orders-search-filter.js'
   ];
 
   // ---------- إعادة تشغيل مستمعات DOMContentLoaded / load ----------
