@@ -50,7 +50,8 @@
     'debt-tracker.js',
     'feature-payment-edit.js',
     'feature-money-check.js',
-    'feature-orders-search-filter.js'
+    'feature-orders-search-filter.js',
+    'feature-save-unsaved-fix.js'
   ];
 
   // ---------- إعادة تشغيل مستمعات DOMContentLoaded / load ----------
