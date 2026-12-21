@@ -46,7 +46,8 @@
     'backup-guardian.js',
     'storage-guard.js',
     'customer-picker.js',
-    'feature-client-view.js'
+    'feature-client-view.js',
+    'debt-tracker.js'
   ];
 
   // ---------- إعادة تشغيل مستمعات DOMContentLoaded / load ----------

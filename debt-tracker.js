@@ -37,6 +37,11 @@
     return Math.round((d1 - d2) / 86400000);
   }
 
+  // لو الورشة مفعّلة رقم سري للمالية ولسه مقفول — ما نعرضش مبالغ الديون
+  function financeLocked() {
+    return !!(window.db && window.db.financePassword) && !window.financeUnlocked;
+  }
+
   function todayStr() {
     var today = new Date();
     return today.getFullYear() + '-' +
@@ -56,8 +61,6 @@
     var debtsByCustomer = {};
 
     orders.forEach(function(o) {
-      if (o.status === 'تم التسليم' && !(Number(o.paid) > 0)) return;
-      
       var total = window.orderTotal ? window.orderTotal(o) : (Number(o.fee) || 0);
       var paid = Number(o.paid) || 0;
       var remaining = total - paid;
@@ -156,45 +159,35 @@
     });
   }
 
-  function showOverdueReminder() {
-    if (!window.db) return;
-    
-    // تحقق مرة واحدة يومياً
-    var today = todayStr();
-    var lastReminder = localStorage.getItem('jalaba_last_overdue_reminder');
-    if (lastReminder === today) return;
+  function injectOverdueBanner() {
+    if (!window.db || window.userRole === 'receptionist') return;
+    var alerts = document.getElementById('homeAlerts');
+    if (!alerts) return;
+
+    var old = document.getElementById('debtOverdueBanner');
+    if (old) old.remove();
 
     var overdue = getOverdueCustomers();
-    if (overdue.length === 0) {
-      localStorage.setItem('jalaba_last_overdue_reminder', today);
-      return;
-    }
+    if (overdue.length === 0) return;
 
-    localStorage.setItem('jalaba_last_overdue_reminder', today);
-
-    // إظهار تنبيه لطيف
-    setTimeout(function() {
-      var alerts = document.getElementById('homeAlerts');
-      if (!alerts) return;
-
-      var banner = document.createElement('div');
-      banner.className = 'alert-banner warn';
-      banner.style.marginBottom = '10px';
-      banner.innerHTML = 
-        '<span class="ic">💸</span>' +
-        '<div>' +
-        '<b>عندك ' + overdue.length + ' عميل مديون لفترة طويلة</b>' +
+    var banner = document.createElement('div');
+    banner.id = 'debtOverdueBanner';
+    banner.className = 'alert-banner warn';
+    banner.innerHTML =
+      '<span class="ic">💸</span>' +
+      '<div>' +
+      '<b>عندك ' + overdue.length + ' عميل مديون لفترة طويلة</b>' +
+      (financeLocked() ? 'افتح المتتبع (برقم المالية) لعرض التفاصيل.' :
         'أكبرهم: "' + escapeHtml(overdue[0].customer.name) + '" بمبلغ ' +
-        Math.round(overdue[0].totalDebt).toLocaleString('ar-EG') + ' ج.م' +
-        '<div class="btn-row" style="margin-top:8px;">' +
-        '<button class="btn sm accent" onclick="showDebtTracker()">' +
-        '💸 فتح متتبع الديون' +
-        '</button>' +
-        '</div>' +
-        '</div>';
+        Math.round(overdue[0].totalDebt).toLocaleString('ar-EG') + ' ج.م') +
+      '<div class="btn-row" style="margin-top:8px;">' +
+      '<button class="btn sm accent" onclick="showDebtTracker()">' +
+      '💸 فتح متتبع الديون' +
+      '</button>' +
+      '</div>' +
+      '</div>';
 
-      alerts.insertBefore(banner, alerts.firstChild);
-    }, 2000);
+    alerts.appendChild(banner);
   }
 
   // ═══════════════════════════════════════════════════════════════
@@ -204,6 +197,14 @@
   var currentFilter = 'all';
 
   window.showDebtTracker = function() {
+    if (window.userRole === 'receptionist') {
+      if (typeof window.toast === 'function') window.toast('🔒 متتبع الديون مش متاح في وضع الاستقبال');
+      return;
+    }
+    if (financeLocked() && typeof window.openFinanceGate === 'function') {
+      window.openFinanceGate('finance');
+      return;
+    }
     var debts = collectDebts();
     
     if (debts.length === 0) {
@@ -404,14 +405,9 @@
     }
 
     // سجل النشاط
-    if (window.db && window.db.activityLog) {
-      window.db.activityLog.push({
-        id: 'debt-reminder-' + Date.now(),
-        text: '💬 تذكير دين للعميل ' + customer.name,
-        ts: Date.now(),
-        type: 'debt'
-      });
-      if (typeof window.saveDB === 'function') window.saveDB(true);
+    if (typeof window.logActivity === 'function') {
+      window.logActivity('💬 تذكير دين للعميل ' + customer.name);
+      if (typeof window.saveDB === 'function') window.saveDB();
     }
   };
 
@@ -427,7 +423,7 @@
 
     var orders = (window.db.orders || []).filter(function(o) {
       return o.customerId === customerId && 
-             (window.orderRemaining ? window.orderRemaining(o) : 0) > 0;
+             (window.orderRemaining ? window.orderRemaining(o) : 0) > 0.01;
     });
     
     if (!orders.length) {
@@ -436,6 +432,8 @@
       }
       return;
     }
+
+    var firstRemaining = Math.round(window.orderRemaining(orders[0]));
 
     var html = 
       '<div class="modal-head">' +
@@ -447,11 +445,12 @@
       
       '<div class="field">' +
       '<label>اختر الطلب</label>' +
-      '<select id="quickPayOrderId">' +
+      '<select id="quickPayOrderId" onchange="quickPayFillAmount()">' +
       orders.map(function(o) {
         var rem = window.orderRemaining(o);
-        var type = o.type || (o.items && o.items[0] ? o.items[0].type : 'طلب');
-        return '<option value="' + o.id + '">' +
+        var type = (typeof window.orderTypeLabel === 'function') ? window.orderTypeLabel(o) :
+          (o.type || (o.items && o.items[0] ? o.items[0].type : 'طلب'));
+        return '<option value="' + escapeHtml(o.id) + '">' +
           escapeHtml(type) + ' — متبقي ' + Math.round(rem).toLocaleString('ar-EG') + ' ج.م' +
           '</option>';
       }).join('') +
@@ -460,7 +459,7 @@
       
       '<div class="field">' +
       '<label>المبلغ (ج.م)</label>' +
-      '<input type="number" id="quickPayAmount" placeholder="0" min="0">' +
+      '<input type="number" id="quickPayAmount" placeholder="0" min="0" value="' + firstRemaining + '">' +
       '</div>' +
       
       '<div class="field">' +
@@ -474,24 +473,27 @@
       '</div>';
 
     openModal(html);
-
-    // املأ تلقائياً
-    setTimeout(function() {
-      var sel = document.getElementById('quickPayOrderId');
-      if (sel) {
-        var order = orders.find(function(o) { return o.id === sel.value; });
-        if (order) {
-          var amountField = document.getElementById('quickPayAmount');
-          if (amountField) {
-            amountField.value = Math.round(window.orderRemaining(order));
-          }
-        }
-      }
-    }, 100);
   };
 
+  // عند تغيير الطلب المختار يتحدّث المبلغ للمتبقي عليه
+  window.quickPayFillAmount = function() {
+    var sel = document.getElementById('quickPayOrderId');
+    var amountField = document.getElementById('quickPayAmount');
+    if (!sel || !amountField) return;
+    var order = (window.db.orders || []).find(function(o) { return o.id === sel.value; });
+    if (order) amountField.value = Math.round(window.orderRemaining(order));
+  };
+
+  function refreshAfterPayment() {
+    ['renderOrders', 'renderHome', 'renderFinance', 'renderCustomers'].forEach(function(fn) {
+      try { if (typeof window[fn] === 'function') window[fn](); } catch (e) { console.warn('[debt-tracker] ' + fn, e); }
+    });
+  }
+
   window.executeQuickPay = async function(customerId) {
-    var orderId = document.getElementById('quickPayOrderId').value;
+    var sel = document.getElementById('quickPayOrderId');
+    if (!sel) return;
+    var orderId = sel.value;
     var amount = Number(document.getElementById('quickPayAmount').value) || 0;
     var date = document.getElementById('quickPayDate').value || todayStr();
 
@@ -504,7 +506,7 @@
     if (!order) return;
 
     var remaining = window.orderRemaining(order);
-    if (amount > remaining) {
+    if (amount > remaining + 0.01) {
       var ok = await window.appConfirm(
         'المبلغ أكبر من المتبقي (' + Math.round(remaining).toLocaleString('ar-EG') + 
         ' ج.م). متابعة؟',
@@ -513,30 +515,45 @@
       if (!ok) return;
     }
 
-    // سجّل الدفعة
-    order.paid = (Number(order.paid) || 0) + amount;
+    // نفس خطوات «تسجيل دفعة» الأصلية في التطبيق
+    var beforePaid = Number(order.paid) || 0;
+    order.paid = beforePaid + amount;
     order.updatedAt = Date.now();
 
     if (!window.db.payments) window.db.payments = [];
-    window.db.payments.push({
-      id: 'pay-' + Date.now(),
+    var record = {
+      id: (typeof window.uid === 'function') ? window.uid() : ('pay-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)),
       orderId: orderId,
       amount: amount,
       date: date
-    });
+    };
+    window.db.payments.push(record);
 
-    if (typeof window.saveDB === 'function') window.saveDB(true);
+    var cust = (window.db.customers || []).find(function(c) { return c.id === customerId; });
     if (typeof window.logActivity === 'function') {
-      window.logActivity('💵 دفعة ' + amount.toLocaleString('ar-EG') + ' ج.م من ' + 
-                        (window.db.customers.find(function(c) { return c.id === customerId; }) || {}).name);
+      window.logActivity('💵 دفعة ' + amount.toLocaleString('ar-EG') + ' ج.م من ' + (cust ? cust.name : ''));
     }
+
+    if (typeof window.setUndo === 'function') {
+      window.setUndo('تسجيل الدفعة', function() {
+        order.paid = beforePaid;
+        window.db.payments = window.db.payments.filter(function(p) { return p.id !== record.id; });
+        if (typeof window.saveDB === 'function') window.saveDB();
+        refreshAfterPayment();
+      });
+    }
+
+    if (typeof window.saveDB === 'function') window.saveDB();
 
     if (typeof window.toast === 'function') {
-      window.toast('✅ تم تسجيل الدفعة', 3000);
+      window.toast('تم تسجيل الدفعة ✅');
     }
 
-    // أعد تحديث القائمة
-    closeModal();
+    window.__skipUnsavedCheckOnce = true;   // الحفظ تم — لا نسأل عن «تعديلات غير محفوظة»
+    window.closeModal();
+    refreshAfterPayment();
+
+    // أعد فتح متتبع الديون بالأرقام الجديدة
     setTimeout(window.showDebtTracker, 300);
   };
 
@@ -555,7 +572,11 @@
     var partiallyPaidCount = 0;
     var unpaidCount = 0;
 
+    var customers = window.db.customers || [];
     orders.forEach(function(o) {
+      // طلبات العملاء المحذوفين لا تُحسب (زي قائمة الديون الأصلية في المالية)
+      if (!customers.some(function(c) { return c.id === o.customerId; })) return;
+
       var total = window.orderTotal ? window.orderTotal(o) : (Number(o.fee) || 0);
       var paid = Number(o.paid) || 0;
       var remaining = total - paid;
@@ -663,7 +684,9 @@
   // تذكير جماعي
   // ═══════════════════════════════════════════════════════════════
 
-  window.sendAllDebtReminders = async function() {
+  var remindedThisSession = {};
+
+  window.sendAllDebtReminders = function() {
     var debts = collectDebts().filter(function(d) {
       return d.customer.phone && d.ageDays >= 30;
     });
@@ -675,26 +698,38 @@
       return;
     }
 
-    var ok = await window.appConfirm(
-      'سيتم فتح ' + debts.length + ' رسالة واتساب واحدة تلو الأخرى. ' +
-      'هل أنت مستعد؟',
-      { okText: 'ابدأ', cancelText: 'إلغاء', danger: false }
-    );
-    if (!ok) return;
+    // واتساب على الموبايل ما بيسمحش بفتح أكتر من محادثة تلقائيًا ورا بعض،
+    // فبنعرض قائمة وإنت تضغط «إرسال» لكل عميل بالدور.
+    var rows = debts.map(function(d) {
+      var done = remindedThisSession[d.customer.id];
+      return '<div class="card" style="margin-bottom:8px;">' +
+        '<div class="row">' +
+        '<b>' + d.icon + ' ' + escapeHtml(d.customer.name) + '</b>' +
+        '<b style="color:' + d.color + ';">' + Math.round(d.totalDebt).toLocaleString('ar-EG') + ' ج.م</b>' +
+        '</div>' +
+        '<div class="btn-row" style="margin-top:6px;">' +
+        '<button class="btn sm accent" id="debtRem_' + d.customer.id + '" onclick="sendQueuedDebtReminder(\'' + d.customer.id + '\')">' +
+        (done ? '✅ أُرسل — إعادة' : '💬 إرسال') + '</button>' +
+        '</div>' +
+        '</div>';
+    }).join('');
 
-    var i = 0;
-    function sendNext() {
-      if (i >= debts.length) {
-        if (typeof window.toast === 'function') {
-          window.toast('✅ تم إرسال ' + debts.length + ' تذكير', 3000);
-        }
-        return;
-      }
-      window.sendDebtReminderFriendly(debts[i].customer.id);
-      i++;
-      setTimeout(sendNext, 2000);
-    }
-    sendNext();
+    openModal(
+      '<div class="modal-head">' +
+      '<h3>📤 تذكير جماعي (' + debts.length + ')</h3>' +
+      '<button class="modal-close" onclick="closeModal()">✕</button>' +
+      '</div>' +
+      '<p class="meta">اضغط «إرسال» لكل عميل — هتفتح محادثة واتساب جاهزة برسالة مناسبة لمدة الدين.</p>' +
+      rows +
+      '<div class="btn-row"><button class="btn outline" onclick="showDebtTracker()">رجوع لمتتبع الديون</button></div>'
+    );
+  };
+
+  window.sendQueuedDebtReminder = function(customerId) {
+    remindedThisSession[customerId] = true;
+    var btn = document.getElementById('debtRem_' + customerId);
+    if (btn) btn.textContent = '✅ أُرسل — إعادة';
+    window.sendDebtReminderFriendly(customerId);
   };
 
   // ═══════════════════════════════════════════════════════════════
@@ -773,7 +808,7 @@
     var origRenderFinance = window.renderFinance;
     window.renderFinance = function() {
       var r = origRenderFinance.apply(this, arguments);
-      setTimeout(renderDebtTrackerCard, 500);
+      try { renderDebtTrackerCard(); } catch (e) { console.warn('[debt-tracker] card', e); }
       return r;
     };
     window.renderFinance.__debtWrapped = true;
@@ -783,9 +818,15 @@
   // فحص المديونيات القديمة عند فتح التطبيق
   // ═══════════════════════════════════════════════════════════════
 
-  window.addEventListener('load', function() {
-    setTimeout(showOverdueReminder, 4000);
-  });
+  if (typeof window.renderHomeAlerts === 'function' && !window.renderHomeAlerts.__debtWrapped) {
+    var origRenderHomeAlerts = window.renderHomeAlerts;
+    window.renderHomeAlerts = function() {
+      var r = origRenderHomeAlerts.apply(this, arguments);
+      try { injectOverdueBanner(); } catch (e) { console.warn('[debt-tracker] banner', e); }
+      return r;
+    };
+    window.renderHomeAlerts.__debtWrapped = true;
+  }
 
   // ═══════════════════════════════════════════════════════════════
   // اختبار
