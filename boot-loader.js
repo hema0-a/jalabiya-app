@@ -51,7 +51,8 @@
     'feature-payment-edit.js',
     'feature-money-check.js',
     'feature-orders-search-filter.js',
-    'feature-save-unsaved-fix.js'
+    'feature-save-unsaved-fix.js',
+    'feature-customjs-guard.js'
   ];
 
   // ---------- إعادة تشغيل مستمعات DOMContentLoaded / load ----------
