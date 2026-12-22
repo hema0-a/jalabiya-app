@@ -176,7 +176,7 @@
         <div style="font-size:14px;line-height:1.8;margin-top:4px;">${escapeHtml(text)}</div>
         <div class="btn-row" style="margin-top:8px;">
           <button class="btn sm outline" onclick="showNextDailyTip()">↻ نصيحة تانية</button>
-          <button class="btn sm secondary" ${alreadySaved?'disabled':''} onclick="saveDailyTip('${text.replace(/'/g,"\\'")}')">${alreadySaved?'⭐ محفوظة':'⭐ احفظ'}</button>
+          <button class="btn sm secondary" ${alreadySaved?'disabled':''} onclick="saveDailyTip('${escapeHtml(text.replace(/\\/g,'\\\\').replace(/'/g,"\\'"))}')">${alreadySaved?'⭐ محفوظة':'⭐ احفظ'}</button>
         </div>
         ${savedHtml}
       </div>

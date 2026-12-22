@@ -677,7 +677,7 @@
         '<div class="row"><span class="meta">إجمالي المتبقي</span><b style="color:var(--danger);">' + totalRemaining.toLocaleString('ar-EG') + ' ج.م</b></div>' +
       '</div>' +
       rowsHtml +
-      '<button class="btn sm secondary" style="margin-top:10px;" onclick="printFamilyStatement(\'' + familyName.replace(/'/g, "\\'") + '\')">🖨️ طباعة كشف حساب العائلة</button>'
+      '<button class="btn sm secondary" style="margin-top:10px;" onclick="printFamilyStatement(\'' + escapeHtml(familyName.replace(/\\/g, '\\\\').replace(/'/g, "\\'")) + '\')">🖨️ طباعة كشف حساب العائلة</button>'
     );
   };
 
@@ -961,7 +961,7 @@
       '" onclick="setExpenseCatFilter(\'all\')">الكل</span>' +
       cats.filter(function(c) { return catTotals[c]; }).map(function(c) {
         return '<span class="rc-chip" style="' + (expenseCatFilter === c ? 'background:var(--accent);color:#fff;' : '') +
-          '" onclick="setExpenseCatFilter(\'' + c.replace(/'/g, "\\'") + '\')">' + escapeHtml(c) +
+          '" onclick="setExpenseCatFilter(\'' + escapeHtml(c.replace(/\\/g, '\\\\').replace(/'/g, "\\'")) + '\')">' + escapeHtml(c) +
           ' (' + catTotals[c].toLocaleString('ar-EG') + ')</span>';
       }).join('');
 
