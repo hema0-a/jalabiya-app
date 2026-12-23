@@ -484,10 +484,11 @@
     if (order) amountField.value = Math.round(window.orderRemaining(order));
   };
 
+  // نرسم الصفحة الظاهرة بس (زي renderAll الأصلي) — باقي الصفحات بتتحدّث لما تتفتح
+  var PAGE_RENDER = { orders: 'renderOrders', home: 'renderHome', customers: 'renderCustomers', finance: 'renderFinance', deliveries: 'renderDeliveries', expenses: 'renderExpenses' };
   function refreshAfterPayment() {
-    ['renderOrders', 'renderHome', 'renderFinance', 'renderCustomers'].forEach(function(fn) {
-      try { if (typeof window[fn] === 'function') window[fn](); } catch (e) { console.warn('[debt-tracker] ' + fn, e); }
-    });
+    var fn = PAGE_RENDER[window.currentPage];
+    try { if (fn && typeof window[fn] === 'function') window[fn](); } catch (e) { console.warn('[debt-tracker] ' + fn, e); }
   }
 
   window.executeQuickPay = async function(customerId) {

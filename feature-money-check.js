@@ -44,10 +44,11 @@
     return typeof window.uid === 'function' ? window.uid() : ('pay-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
   }
 
+  // نرسم الصفحة الظاهرة بس (زي renderAll الأصلي) — باقي الصفحات بتتحدّث لما تتفتح
+  var PAGE_RENDER = { orders: 'renderOrders', home: 'renderHome', customers: 'renderCustomers', finance: 'renderFinance', deliveries: 'renderDeliveries', expenses: 'renderExpenses' };
   function refreshAll() {
-    ['renderOrders', 'renderHome', 'renderFinance', 'renderCustomers'].forEach(function (fn) {
-      try { if (typeof window[fn] === 'function') window[fn](); } catch (e) { console.warn('[money-check] ' + fn, e); }
-    });
+    var fn = PAGE_RENDER[window.currentPage];
+    try { if (fn && typeof window[fn] === 'function') window[fn](); } catch (e) { console.warn('[money-check] ' + fn, e); }
     try { if (typeof window.renderSystemHealthCard === 'function') window.renderSystemHealthCard(); } catch (e) { console.warn('[money-check] health', e); }
   }
 
