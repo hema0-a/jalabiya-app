@@ -22,13 +22,19 @@
     if(!Array.isArray(o.deliveries)) o.deliveries = [];
   }
 
+  // قراءة بس — من غير ما نضيف حقل للطلب. الرسم كان بيستدعي ensureDeliveries فبيضيف deliveries:[]
+  // لكل طلب بيترسم، فالحفظ اللي بعده كان بيختم updatedAt لطلبات محدّش لمسها (ومنها بتتزامن كأنها اتعدّلت).
+  // ensureDeliveries بتفضل مستخدمة في مسار الكتابة الفعلي (التسليم الجزئي) بس.
+  function deliveriesOf(o){
+    return Array.isArray(o.deliveries) ? o.deliveries : [];
+  }
+
   function totalQty(o){
     return (o.items||[]).reduce((s,it)=>s+Number(it.qty||0), 0);
   }
 
   function deliveredQtyForType(o, type){
-    ensureDeliveries(o);
-    return o.deliveries.reduce((s,d)=>{
+    return deliveriesOf(o).reduce((s,d)=>{
       const match = (d.items||[]).find(x=>x.type===type);
       return s + (match ? Number(match.qty||0) : 0);
     }, 0);
@@ -50,8 +56,7 @@
   }
 
   function hasPartialProgress(o){
-    ensureDeliveries(o);
-    return o.deliveries.length>0 && o.status!=='تم التسليم';
+    return deliveriesOf(o).length>0 && o.status!=='تم التسليم';
   }
 
   /* ---------- المودال ---------- */
