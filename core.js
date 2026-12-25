@@ -5426,15 +5426,19 @@ async function deleteExpense(id){
   if(!removed) return;
   playUnravelThenRun(`.card[data-expense-id="${id}"]`, function(){
     db.expenses = db.expenses.filter(e=>e.id!==id);
+    const trashId = uid();
+    if(!db.trash) db.trash = [];
+    db.trash.push({id:trashId, type:'expense', deletedAt:todayStr(), data:removed});
     logActivity(`🗑️ حذف مصروف: ${removed.desc}`);
     setUndo('حذف المصروف', ()=>{
-      db.expenses.push(removed);
+      db.trash = (db.trash||[]).filter(t=>t.id!==trashId);
+      if(!db.expenses.some(e=>e.id===removed.id)) db.expenses.push(removed);
       saveDB();
       renderExpenses();
     });
     saveDB();
     renderExpenses();
-    toast('تم الحذف');
+    toast('تم نقل المصروف لسلة المحذوفات');
   });
 }
 
@@ -6168,7 +6172,7 @@ function recalculateAllDeliveryDates(){
     if(!items.length){ box.innerHTML = '<div class="empty-msg">السلة فاضية</div>'; return; }
     box.innerHTML = items.map(t=>{
       const d = t.data||{};
-      const label = t.type==='customer' ? ('👤 عميل: '+escapeHtml(d.name||'')) : ('📋 طلب: '+escapeHtml(orderTypeLabel(d)));
+      const label = t.type==='expense' ? ('💸 مصروف: '+escapeHtml(d.desc||'')+' — '+escapeHtml(String(d.amount||0))+' ج.م') : t.type==='customer' ? ('👤 عميل: '+escapeHtml(d.name||'')) : ('📋 طلب: '+escapeHtml(orderTypeLabel(d)));
       return '<div class="card" style="margin-bottom:8px;"><div class="row"><b>'+label+'</b><span class="meta">'+fmtDate(t.deletedAt)+'</span></div>'
         + '<div class="btn-row"><button class="btn sm secondary" onclick="restoreFromTrash(\''+t.id+'\')">↩️ استرجاع</button>'
         + '<button class="btn sm danger" onclick="deleteTrashForever(\''+t.id+'\')">🗑️ حذف نهائي</button></div></div>';
@@ -6176,7 +6180,9 @@ function recalculateAllDeliveryDates(){
   });
   def('restoreFromTrash', function(id){
     const t = (db.trash||[]).find(x=>x.id===id); if(!t) return;
-    if(t.type==='customer'){
+    if(t.type==='expense'){
+      if(!db.expenses.some(e=>e.id===t.data.id)) db.expenses.push(t.data);
+    } else if(t.type==='customer'){
       if(!db.customers.some(c=>c.id===t.data.id)) db.customers.push(t.data);
     } else if(t.type==='order'){
       if(!db.orders.some(o=>o.id===t.data.id)) db.orders.push(t.data);
@@ -6240,7 +6246,7 @@ function recalculateAllDeliveryDates(){
     const box = $('financePasswordCardWrap'); if(!box) return;
     const on = !!db.financePassword;
     box.innerHTML = '<h3>🔐 رقم سري صفحة المالية</h3>'
-      + '<p class="meta">'+(on ? '✅ مفعّل' : 'غير مفعّل')+' — رقم من 4 أرقام منفصل عن قفل التطبيق، يحمي صفحتي المالية والتزاماتي.</p>'
+      + '<p class="meta">'+(on ? '✅ مفعّل' : 'غير مفعّل')+' — رقم من 4 إلى 6 أرقام منفصل عن قفل التطبيق، يحمي صفحتي المالية والتزاماتي.</p>'
       + '<div class="field"><input id="fp_new" type="tel" maxlength="4" inputmode="numeric" autocomplete="off" class="pin-input" placeholder="4 أرقام" oninput="this.value=this.value.replace(/\\D/g,\'\').slice(0,4)"></div>'
       + '<div class="btn-row"><button class="btn" onclick="saveFinancePassword()">💾 '+(on?'تغيير':'تفعيل')+'</button>'
       + (on ? '<button class="btn danger outline" onclick="removeFinancePassword()">إزالة</button>' : '') + '</div>';

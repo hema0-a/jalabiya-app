@@ -1,19 +1,71 @@
-const CACHE_NAME = 'workshop-app-v31'; // v31: إصلاح ختم updatedAt الخاطئ للطلبات عند مجرد العرض (feature-partial-delivery.js) — v30: تقليل إعادة الرسم بعد عمليات الدفعات/المطابقة/الديون (الصفحة الظاهرة فقط) — v29: إصلاح أزرار فيها علامات تنصيص/شرطة مائلة (نصيحة اليوم، كشف العائلة، فئات المصروف) — v28: تقوية الأرقام السرية — إصلاح حفظ أرقام المدير/الاستقبال/المالية + قفل مؤقت لبوابة المالية (feature-pin-security.js) — v27: حماية حقل JavaScript المخصص بتفعيل على الجهاز (feature-customjs-guard.js) — v26: إصلاح سؤال «تعديلات لم تُحفظ» الغلط بعد حفظ 13 نموذج (feature-save-unsaved-fix.js) — v25: بحث موحّد الحروف العربية + فلاتر وترتيب الطلبات (feature-orders-search-filter.js) — v24: تعديل/حذف الدفعات (feature-payment-edit.js) + فحص مطابقة المدفوعات (feature-money-check.js) — v23: متتبع الديون (debt-tracker.js) — v22: تطوير وضع عرض للعميل (feature-client-view.js) — v21: القائمة تفتح لفوق قرب آخر الشاشة — v20: إصلاح قائمة «المزيد» في كروت الطلبات/العملاء (z-index للكارت المفتوح) — v19: إصلاح تجمّد وضع عرض للعميل (patches-core.js) — v18: التقرير الشهري الموسّع (feature-monthly-report-plus.js) — v17: إزالة بطاقة الشريط السفلي (dock) غير الفعّالة من الإعدادات — v16: منع إعادة الرسم من صدى كتابة الإعدادات — v15: ملف العميل مقاوم للفشل + زر ظاهر — v14: ملف العميل (feature-customer-file.js) — v13: رسم صفحات (العمال/الاستثمار/النظرة المالية) وهي ظاهرة بس + نقل ملفات غير محمّلة لأرشيف — v12: توفير كتابات المستند الرئيسي (cloud-sync.js) — v11: إصلاح حلقة الحفظ/الرفع اللانهائية (feature-financial-overview.js) — v10: إصلاح تشغيل مستمعات DOMContentLoaded + عدم ختم updatedAt وقت الإقلاع — v9: إجبار تحديث cloud-sync.js (long-polling + تشخيص) — v8: تخزين IndexedDB + مزامنة بالسجلات (store-idb/cloud-sync/boot-loader) — v7: مهلة للشبكة (إنترنت ضعيف) — v6: ماعدش يعترض الموارد الخارجية — v5: التسليم الجزئي
+const CACHE_NAME = 'workshop-app-v33'; // v33: حفظ كل ملفات التطبيق للعمل من غير إنترنت — v32: المصروف المحذوف يدخل سلة المحذوفات + توقيع العميل عند التسليم + بطاقة واحدة لرقم المالية — v31: إصلاح ختم updatedAt الخاطئ للطلبات عند مجرد العرض (feature-partial-delivery.js) — v30: تقليل إعادة الرسم بعد عمليات الدفعات/المطابقة/الديون (الصفحة الظاهرة فقط) — v29: إصلاح أزرار فيها علامات تنصيص/شرطة مائلة (نصيحة اليوم، كشف العائلة، فئات المصروف) — v28: تقوية الأرقام السرية — إصلاح حفظ أرقام المدير/الاستقبال/المالية + قفل مؤقت لبوابة المالية (feature-pin-security.js) — v27: حماية حقل JavaScript المخصص بتفعيل على الجهاز (feature-customjs-guard.js) — v26: إصلاح سؤال «تعديلات لم تُحفظ» الغلط بعد حفظ 13 نموذج (feature-save-unsaved-fix.js) — v25: بحث موحّد الحروف العربية + فلاتر وترتيب الطلبات (feature-orders-search-filter.js) — v24: تعديل/حذف الدفعات (feature-payment-edit.js) + فحص مطابقة المدفوعات (feature-money-check.js) — v23: متتبع الديون (debt-tracker.js) — v22: تطوير وضع عرض للعميل (feature-client-view.js) — v21: القائمة تفتح لفوق قرب آخر الشاشة — v20: إصلاح قائمة «المزيد» في كروت الطلبات/العملاء (z-index للكارت المفتوح) — v19: إصلاح تجمّد وضع عرض للعميل (patches-core.js) — v18: التقرير الشهري الموسّع (feature-monthly-report-plus.js) — v17: إزالة بطاقة الشريط السفلي (dock) غير الفعّالة من الإعدادات — v16: منع إعادة الرسم من صدى كتابة الإعدادات — v15: ملف العميل مقاوم للفشل + زر ظاهر — v14: ملف العميل (feature-customer-file.js) — v13: رسم صفحات (العمال/الاستثمار/النظرة المالية) وهي ظاهرة بس + نقل ملفات غير محمّلة لأرشيف — v12: توفير كتابات المستند الرئيسي (cloud-sync.js) — v11: إصلاح حلقة الحفظ/الرفع اللانهائية (feature-financial-overview.js) — v10: إصلاح تشغيل مستمعات DOMContentLoaded + عدم ختم updatedAt وقت الإقلاع — v9: إجبار تحديث cloud-sync.js (long-polling + تشخيص) — v8: تخزين IndexedDB + مزامنة بالسجلات (store-idb/cloud-sync/boot-loader) — v7: مهلة للشبكة (إنترنت ضعيف) — v6: ماعدش يعترض الموارد الخارجية — v5: التسليم الجزئي
 const NETWORK_TIMEOUT_MS = 2500; // لو السيرفر ماردّش في المهلة دي وعندنا نسخة محفوظة ⟵ نستخدمها فورًا (والتحديث بيكمل في الخلفية)
 const META_CACHE = 'workshop-meta'; // كاش صغير بيحفظ «الشبكة بطيئة لحد وقت كذا» — بيعيش حتى لو الـ Service Worker اتقفل واتفتح
 const SLOW_MODE_MS = 120000;       // بعد أول مهلة: دقيقتين نخدم النسخة المحفوظة فورًا من غير ما نستنى الشبكة تاني
+// لازم تضم كل ملف في SCRIPTS داخل boot-loader.js، وإلا التطبيق مش هيفتح من غير إنترنت.
 const CORE_ASSETS = [
+  './',
   'index.html',
   'manifest.json',
   'icon-192.png',
-  'icon-512.png'
+  'icon-512.png',
+  'store-idb.js',
+  'boot-loader.js',
+  'cloud-sync.js',
+  'core.js',
+  'patches-core.js',
+  'patches-orders.js',
+  'patches-finance.js',
+  'patches-cloud-admin.js',
+  'feature-capacity-reminders.js',
+  'feature-today-focus.js',
+  'feature-visual-refresh.js',
+  'feature-personal-overview.js',
+  'feature-personal-controls.js',
+  'feature-inventory.js',
+  'feature-workers.js',
+  'feature-worker-split.js',
+  'feature-production-board.js',
+  'feature-expenses-filter-compare.js',
+  'feature-financial-wellbeing.js',
+  'feature-investment-plan.js',
+  'feature-financial-overview.js',
+  'feature-daily-tips.js',
+  'feature-whatif-simulator.js',
+  'feature-referrals.js',
+  'feature-home-dashboard.js',
+  'feature-changelog.js',
+  'feature-receptionist-restrict.js',
+  'feature-home-redesign.js',
+  'feature-craft-visuals-2.js',
+  'feature-topbar-and-expenses.js',
+  'feature-daily-workplan.js',
+  'feature-fabric-calculator.js',
+  'feature-partial-delivery.js',
+  'feature-customer-file.js',
+  'feature-monthly-report-plus.js',
+  'pin-lockout.js',
+  'backup-guardian.js',
+  'storage-guard.js',
+  'customer-picker.js',
+  'feature-client-view.js',
+  'debt-tracker.js',
+  'feature-payment-edit.js',
+  'feature-money-check.js',
+  'feature-orders-search-filter.js',
+  'feature-save-unsaved-fix.js',
+  'feature-customjs-guard.js',
+  'feature-pin-security.js',
+  'feature-delivery-signature.js',
 ];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(CORE_ASSETS))
-      .catch(() => { /* تجاهل أي ملف غير متاح وقت التثبيت */ })
+      // لو ملف واحد فشل، التثبيت كله يفشل وتفضل النسخة القديمة وكاشها زي ما هم
+      .then((cache) => cache.addAll(CORE_ASSETS.map((u) => new Request(u, { cache: 'reload' }))))
+      // داخل خدمة الإشعارات: فشل الحفظ ما يمنعش تفعيل الإشعارات
+      .catch((e) => { if (!self.location.pathname.endsWith('firebase-messaging-sw.js')) throw e; })
   );
   self.skipWaiting();
 });

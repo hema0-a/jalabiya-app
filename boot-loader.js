@@ -53,7 +53,8 @@
     'feature-orders-search-filter.js',
     'feature-save-unsaved-fix.js',
     'feature-customjs-guard.js',
-    'feature-pin-security.js'
+    'feature-pin-security.js',
+    'feature-delivery-signature.js'
   ];
 
   // ---------- إعادة تشغيل مستمعات DOMContentLoaded / load ----------
@@ -78,7 +79,18 @@
     // فنخلّيها تشوف 'loading' لحد ما كل السكربتات تتحمّل، وبعدها نرجّع الحقيقي.
     try { Object.defineProperty(document, 'readyState', { configurable: true, get: function () { return 'loading'; } }); } catch (e) { }
   }
+  // تسجيل خدمة العمل من غير إنترنت. لو خدمة الإشعارات هي المسجَّلة بنسيبها (بتستورد sw.js جواها).
+  function registerOffline() {
+    if (!('serviceWorker' in navigator)) return;
+    navigator.serviceWorker.getRegistration().then(function (reg) {
+      var w = reg && (reg.installing || reg.waiting || reg.active);
+      if (w && w.scriptURL.indexOf('firebase-messaging-sw.js') > -1) return reg.update();
+      return navigator.serviceWorker.register('sw.js');
+    }).catch(function (e) { console.warn('[boot] تعذّر تسجيل sw.js', e); });
+  }
+
   function flushEvents() {
+    registerOffline();
     flushed = true;
     if (hooked) {
       try { delete document.readyState; } catch (e) { }

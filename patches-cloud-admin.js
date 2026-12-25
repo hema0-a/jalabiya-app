@@ -58,22 +58,6 @@
     } catch (e) { window.__dailyCloudBackupRunning = false; }
   };
 
-  window.backupNowToCloud = async function() {
-    if (!cloudReady()) {
-      toast('المزامنة السحابية لازم تكون مفعّلة الأول');
-      return;
-    }
-    try {
-      var key = new Date().toISOString().replace(/[:.]/g, '-');
-      await csWriteBackupText(key, JSON.stringify(backupPayload()), {
-        customers: (db.customers || []).length, orders: (db.orders || []).length
-      });
-      toast('✅ اتحفظت نسخة احتياطية سحابية دلوقتي');
-    } catch (e) {
-      toast('⚠️ فشل حفظ النسخة: ' + (e && (e.code || e.message) || 'خطأ'));
-    }
-  };
-
   window.listCloudBackups = async function() {
     if (!cloudReady()) {
       toast('المزامنة السحابية لازم تكون مفعّلة الأول');
@@ -501,35 +485,6 @@
         };
       } else {
         lastInserted = document.getElementById('receptionPinCard');
-      }
-
-      // بطاقة رقم المالية
-      if (!document.getElementById('financePinCard')) {
-        var fCard = document.createElement('div');
-        fCard.className = 'card';
-        fCard.id = 'financePinCard';
-        fCard.innerHTML =
-          '<h3>💰 رقم سري منفصل لصفحة المالية (اختياري)</h3>' +
-          '<p class="meta">رقم سري إضافي مختلف عن رقم قفل التطبيق العام — لازم يتكتب عشان تفتح صفحة "المالية" فقط. كده تقدر تدّي حد يشتغل بالتطبيق عادي من غير ما يشوف أرباحك. سيبه فاضي لإلغاء الميزة.</p>' +
-          '<div class="field"><label>رقم سري المالية (4 أرقام)</label>' +
-          '<input type="tel" maxlength="4" id="financePinInput" inputmode="numeric" autocomplete="off" class="pin-input" oninput="this.value=this.value.replace(/\\D/g,\'\').slice(0,4)"></div>' +
-          '<button class="btn" id="saveFinancePinBtn">💾 حفظ</button>';
-        lastInserted.insertAdjacentElement('afterend', fCard);
-
-        document.getElementById('saveFinancePinBtn').onclick = async function() {
-          var val = (document.getElementById('financePinInput').value || '').trim();
-          if (val && val.length !== 4) {
-            toast('لازم يكون 4 أرقام بالظبط، أو سيبه فاضي');
-            return;
-          }
-          var hashed = val && typeof sha256 === 'function' ? await sha256(val) : null;
-          db.financePassword = val ? hashed : null;
-          saveDB(true);
-          window.financeUnlocked = false;
-          if (typeof updateFinanceLockUI === 'function') updateFinanceLockUI();
-          document.getElementById('financePinInput').value = '';
-          toast(val ? '✅ تم حفظ رقم صفحة المالية' : '✅ تم إلغاء قفل صفحة المالية');
-        };
       }
     } catch (e) { /* تجاهل */ }
   }

@@ -141,8 +141,7 @@
   /* ---------------- 3) إصلاح بطاقات المدير / الاستقبال / المالية المُضافة ---------------- */
   var SPECS = [
     { btn: 'saveManagerPinBtn', inp: 'managerPinInput', card: 'managerPinCard', key: 'managerPassword', label: 'وضع المدير', max: 4 },
-    { btn: 'saveReceptionPinBtn', inp: 'receptionPinInput', card: 'receptionPinCard', key: 'receptionPassword', label: 'وضع الاستقبال', max: 4 },
-    { btn: 'saveFinancePinBtn', inp: 'financePinInput', card: 'financePinCard', key: 'financePassword', label: 'صفحة المالية', max: 6 }
+    { btn: 'saveReceptionPinBtn', inp: 'receptionPinInput', card: 'receptionPinCard', key: 'receptionPassword', label: 'وضع الاستقبال', max: 4 }
   ];
 
   function statusText(sp) { return db()[sp.key] ? '✅ مفعّل' : '⚪ غير مفعّل'; }

@@ -113,7 +113,7 @@
   /* ---------- عرض/حذف توقيع محفوظ ---------- */
   window.viewSignatureModal = function(orderId){
     const o = (db.orders||[]).find(x=>x.id===orderId);
-    if(!o || !o.deliverySignature) return;
+    if(!o || !/^data:image\/png;base64,[A-Za-z0-9+\/=]+$/.test(o.deliverySignature||'')) return;
     const html = `
       <h3>🖊️ توقيع العميل</h3>
       <div class="meta">اتسجل بتاريخ ${fmtDate(o.deliverySignedAt)}</div>
@@ -133,34 +133,46 @@
   };
 
   /* ---------- تشغيل الشاشة تلقائي عند التسليم ---------- */
-  if(typeof markOrderDelivered === 'function'){
-    const origMarkDelivered = markOrderDelivered;
-    window.markOrderDelivered = function(orderId){
+  // التسليم والحفظ async (سؤال الدفعة، تأكيدات) — فبنستنى لحد ما كل النوافذ تتقفل
+  // عشان شاشة التوقيع ما تمسحش نافذة الدفعة.
+  const watching = {};
+  function modalBusy(){
+    const ov = document.getElementById('modalOverlay');
+    if(ov && ov.classList.contains('active')) return true;
+    return Array.from(document.body.children).some(el=>el.style && el.style.zIndex==='99999');
+  }
+  function watchDelivery(orderId){
+    if(watching[orderId]) return;
+    let ticks = 0, idle = 0;
+    watching[orderId] = setInterval(function(){
       const o = (db.orders||[]).find(x=>x.id===orderId);
-      const wasDelivered = o && o.status==='تم التسليم';
-      const r = origMarkDelivered.apply(this, arguments);
-      if(o && !wasDelivered && o.status==='تم التسليم'){
-        setTimeout(function(){ openSignatureModal(orderId); }, 350);
+      const delivered = o && o.status==='تم التسليم';
+      const busy = modalBusy();
+      idle = busy ? 0 : idle+1;
+      const open = delivered && idle>=2 && !o.deliverySignature;
+      const giveUp = ++ticks>400 || (idle>=10 && !delivered) || (o && o.deliverySignature);
+      if(open || giveUp){
+        clearInterval(watching[orderId]); delete watching[orderId];
+        if(open) openSignatureModal(orderId);
       }
-      return r;
-    };
+    }, 300);
   }
 
-  if(typeof saveOrder === 'function'){
-    const origSaveOrder = saveOrder;
-    window.saveOrder = function(id){
-      let wasDelivered = false, existing = null;
-      if(id){
-        existing = (db.orders||[]).find(x=>x.id===id);
-        wasDelivered = existing && existing.status==='تم التسليم';
-      }
-      const r = origSaveOrder.apply(this, arguments);
-      if(id && existing && !wasDelivered && existing.status==='تم التسليم'){
-        setTimeout(function(){ openSignatureModal(id); }, 350);
-      }
+  function isDelivered(id){
+    const o = (db.orders||[]).find(x=>x.id===id);
+    return !!(o && o.status==='تم التسليم');
+  }
+
+  ['markOrderDelivered','saveOrder'].forEach(function(name){
+    const orig = window[name];
+    if(typeof orig !== 'function') return;
+    window[name] = function(id){
+      const watch = !!id && !isDelivered(id);
+      const r = orig.apply(this, arguments);
+      if(watch) watchDelivery(id);
       return r;
     };
-  }
+  });
 
   /* ---------- زرار عرض/تسجيل التوقيع على كارت الطلب ---------- */
   if(typeof renderOrders === 'function'){
