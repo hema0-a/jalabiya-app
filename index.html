@@ -36,6 +36,10 @@ input[type="date"] {
 /* [إصلاح] قائمة "المزيد": الكارت اللي قائمته مفتوحة لازم يطلع فوق الكروت اللي بعده،
    وإلا الضغطة (touch→click) كانت بتقع على الكارت اللي تحت القائمة وعناصرها ما بتشتغلش */
 .card.more-open { position:relative !important; z-index:50 !important; }
+/* الحافة المتعرجة (clip-path) لكارت التأخير كانت بتقص القائمة — بنشيلها طول ما القائمة مفتوحة */
+.card[data-critical="1"].more-open { clip-path:none !important; }
+/* زر + العائم: يختفي أثناء النزول وأثناء فتح قائمة «المزيد» عشان ما يغطيش الأزرار */
+#fabAdd.fab-hidden, body:has(.card-more-menu.open) #fabAdd { opacity:0 !important; pointer-events:none !important; transform:translateY(90px) !important; }
 
 /* منع قائمة "المزيد" من الخروج */
 .card-more-menu {

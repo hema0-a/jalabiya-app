@@ -6287,10 +6287,12 @@ function recalculateAllDeliveryDates(){
   });
 
   /* ---------- النسخ الاحتياطي (JSON) ---------- */
+  const PIN_KEYS = ['password','managerPassword','receptionPassword','financePassword'];   // ما بتخرجش في ملف النسخة
   def('exportBackup', async function(){
     flushSaveDB();
     const copy = JSON.parse(JSON.stringify(db));
     delete copy.cloudSync; // إعدادات الربط السحابي مش بتتصدّر (خصوصية + عشان الاستيراد ما يفكّ ربط جهاز تاني)
+    PIN_KEYS.forEach(k=>delete copy[k]);
     const blob = new Blob([JSON.stringify(copy, null, 1)], {type:'application/json'});
     const ok = await saveOrShareFile(blob, 'نسخة_احتياطية_ورشة_'+todayStr()+'.json');
     if(ok){
@@ -6314,6 +6316,7 @@ function recalculateAllDeliveryDates(){
       if(!ok){ input.value=''; return; }
       try{ saveConflictBackup(db); }catch(err){ console.warn('[saveConflictBackup قبل الاستيراد]', err); }            // شبكة أمان: نسخة من البيانات الحالية قبل الاستبدال
       parsed.cloudSync = db.cloudSync;                       // نحافظ على ربط المزامنة بتاع الجهاز ده
+      PIN_KEYS.forEach(k=>{ parsed[k] = db[k]; });          // الأرقام السرية بتاعة الجهاز ده ما تتغيّرش بالاستيراد
       parsed.updatedAt = Date.now();                         // عشان الاستيراد يكسب لو المزامنة مفعّلة
       window.__jalabaLoadedDb = parsed;                      // loadDB بيقرا منها (بدل localStorage)
       loadDB();                                              // يطبّق نفس تطبيع البيانات المعتاد

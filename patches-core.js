@@ -619,7 +619,9 @@
           var safeBottom = window.innerHeight - 100;
           if (mr.bottom > safeBottom) {
             var rowTop = row.getBoundingClientRect().top;
-            if (rowTop - mr.height - 6 > 70) {
+            var bar = document.querySelector('header.topbar');   // القائمة ما تستخباش تحت الشريط العلوي
+            var safeTop = bar ? Math.max(bar.getBoundingClientRect().bottom, 0) + 8 : 70;
+            if (rowTop - mr.height - 6 > safeTop) {
               menu.style.top = 'auto'; menu.style.bottom = '100%'; menu.style.marginTop = '0'; menu.style.marginBottom = '6px';
             } else {
               window.scrollBy(0, Math.min(mr.bottom - safeBottom, 300));
@@ -790,4 +792,16 @@
   setupKeypadFeedback();
 
   console.log('✅ تم تحميل patches-core.js بنجاح');
+})();
+
+/* زر + العائم: إخفاؤه أثناء النزول وإظهاره أول ما تطلع لفوق */
+(function () {
+  var last = window.scrollY;
+  window.addEventListener('scroll', function () {
+    var fab = document.getElementById('fabAdd');
+    var y = window.scrollY;
+    if (Math.abs(y - last) < 8) return;
+    if (fab) fab.classList.toggle('fab-hidden', y > last && y > 80);
+    last = y;
+  }, { passive: true });
 })();
