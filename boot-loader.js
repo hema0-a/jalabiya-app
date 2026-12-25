@@ -55,7 +55,8 @@
     'feature-customjs-guard.js',
     'feature-pin-security.js',
     'feature-delivery-signature.js',
-    'feature-reschedule.js'
+    'feature-reschedule.js',
+    'feature-season.js'
   ];
 
   // ---------- إعادة تشغيل مستمعات DOMContentLoaded / load ----------

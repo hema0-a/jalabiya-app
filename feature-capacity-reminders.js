@@ -88,6 +88,10 @@
     renderLateOrdersWithReminders();
   };
 
+  // اعرض الكارت من أول فتح للتطبيق، من غير ما نستنى إعادة رسم الرئيسية
+  function firstRender(){ renderCapacityWidget(); renderLateOrdersWithReminders(); }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', firstRender); else firstRender();
+
   window.sendAllLateReminders = function(){
     var today = todayStr();
     var candidates = lateOrdersList().filter(function(o){

@@ -2687,7 +2687,7 @@ function capacityPlan(opts){
     if(!off && !(i===0 && now.getHours() >= Number(db.workEndHour ?? 18))) avail += capacity;
     need += due[key]||0;
     days.push({key, off, due:due[key]||0, need, slack:avail-need});
-    if(i>=60 && key>=lastDue && avail-need>=typical) break;
+    if(i>=60 && key>=lastDue && (!opts.until || key>=opts.until) && avail-need>=typical) break;
   }
   let earliest = null, min = Infinity;
   for(let j=days.length-1;j>0;j--){
