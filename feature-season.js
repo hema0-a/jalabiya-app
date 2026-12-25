@@ -20,6 +20,8 @@
     return {eid:eid, free:free, typical:typical, count: typical ? Math.floor(free/typical) : null, last:localYMD(last), workDays:workDays};
   }
 
+  window.seasonPlan = seasonPlan;
+
   window.saveSeasonDate = function(v){
     if(!v) return;
     db.seasonDate = v; saveDB(); render();

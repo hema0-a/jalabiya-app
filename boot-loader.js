@@ -56,7 +56,8 @@
     'feature-pin-security.js',
     'feature-delivery-signature.js',
     'feature-reschedule.js',
-    'feature-season.js'
+    'feature-season.js',
+    'feature-winback.js'
   ];
 
   // ---------- إعادة تشغيل مستمعات DOMContentLoaded / load ----------
