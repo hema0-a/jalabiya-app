@@ -7,24 +7,22 @@
 
   // بنقدّم بس، وعمرنا ما بنأخّر. الأقرب موعداً له الأولوية، ويوم الإجازة بيتعدّى
   function proposals(){
-    const capacity = Number(db.dailyCapacity)||500;
-    const load = {};
-    db.orders.filter(isOpen).forEach(o=>{ load[o.dateDelivery] = (load[o.dateDelivery]||0) + orderTotal(o); });
-    const now = new Date();
-    const days = [];
-    for(let i=1;i<=60;i++){
-      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate()+i);
-      if(!isDayOff(d)) days.push(localYMD(d));
-    }
+    const days = capacityPlan().days;
+    const slack = days.map(d=>d.slack);
     const out = [];
     db.orders.filter(o=>isOpen(o) && o.dateDelivery>todayStr())
       .sort((a,b)=>a.dateDelivery.localeCompare(b.dateDelivery))
       .forEach(o=>{
-        const value = orderTotal(o);
-        const day = days.find(d=>d<o.dateDelivery && (load[d]||0)+value<=capacity);
-        if(!day || value<=0) return;
-        load[day] = (load[day]||0) + value;   // اليوم القديم ما بنعتبرهوش فاضي، عشان تقدر تختار أي جزء من الاقتراحات
-        out.push({o, from:o.dateDelivery, to:day});
+        const value = orderWorkValue(o);
+        const end = days.findIndex(d=>d.key===o.dateDelivery);
+        if(end<0 || value<=0) return;
+        // التقديم ممكن لو كل الأيام من الموعد الجديد للقديم فيها فراغ يكفي الطلب
+        let start = end;
+        while(start>1 && slack[start-1]>=value) start--;
+        while(start<end && days[start].off) start++;
+        if(start>=end) return;
+        for(let i=start;i<end;i++) slack[i]-=value;
+        out.push({o, from:o.dateDelivery, to:days[start].key});
       });
     return out;
   }

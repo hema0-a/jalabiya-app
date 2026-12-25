@@ -1577,12 +1577,12 @@ function renderTodayPlan(){
   const {mustFinish, mustFinishIds, queue, waitingCount} = computeTodayQueue();
 
   // عدد القطع الحقيقي (مش عدد الطلبات) للي لازم يخلص النهاردة، ولكل الدور
-  const piecesMustFinish = mustFinish.reduce((s,o)=>s+orderPieceCount(o), 0);
+  const piecesMustFinish = mustFinish.filter(o=>orderWorkValue(o)>0).reduce((s,o)=>s+orderPieceCount(o), 0);
   const piecesQueue = queue.reduce((s,o)=>s+orderPieceCount(o), 0);
 
   // مقارنة حجم شغل "لازم يخلص النهاردة" بالطاقة اليومية المحددة في الإعدادات
   const capacity = Number(db.dailyCapacity)||500;
-  const valueMustFinish = mustFinish.reduce((s,o)=>s+orderTotal(o), 0);
+  const valueMustFinish = mustFinish.reduce((s,o)=>s+orderWorkValue(o), 0);
   const overCapacity = valueMustFinish > capacity;
 
   let html = '';
@@ -1600,7 +1600,7 @@ function renderTodayPlan(){
   // تقدير وقت الانتهاء التقريبي لكل عنصر بناءً على القيمة التراكمية مقابل الطاقة اليومية وساعات العمل
   let cumValue = 0;
   const estimates = queue.map(o=>{
-    cumValue += orderTotal(o);
+    cumValue += orderWorkValue(o);
     return formatEstimatedTime(cumValue/capacity);
   });
 
@@ -2651,6 +2651,74 @@ function renderOrderCustomerMeasurements(){
 }
 
 // حساب قيمة الشغل المتبقي (غير المسلَّم) بالجنيه، باستثناء الطلب الجاري تعديله
+// الشغل المتبقي في الطلب: صفر للمسلَّم والجاهز، وبنسبة القطع الباقية لو اتسلّم جزء
+function orderWorkValue(o){
+  if(o.status==='تم التسليم' || o.status==='جاهز للتسليم') return 0;
+  const total = (o.items||[]).reduce((s,i)=>s+(Number(i.qty)||0),0);
+  const done = (o.deliveries||[]).reduce((s,d)=>s+(d.items||[]).reduce((t,i)=>t+(Number(i.qty)||0),0),0);
+  return orderTotal(o) * (total ? Math.max(0,total-done)/total : 1);
+}
+
+// خطة السعة التراكمية — المصدر الوحيد لكل حسابات المواعيد
+function capacityPlan(opts){
+  opts = opts||{};
+  const capacity = Number(db.dailyCapacity)||500;
+  const now = new Date();
+  const today = localYMD(now);
+  const due = {};
+  let backlog = 0, total = 0, count = 0, noDate = 0, lastDue = today;
+  db.orders.forEach(o=>{
+    if(o.id===opts.excludeId) return;
+    const v = orderWorkValue(o);
+    if(v<=0) return;
+    total += v; count++;
+    if(!o.dateDelivery){ noDate++; return; }
+    if(o.dateDelivery < today){ backlog += v; return; }
+    due[o.dateDelivery] = (due[o.dateDelivery]||0) + v;
+    if(o.dateDelivery > lastDue) lastDue = o.dateDelivery;
+  });
+  const typical = opts.size!=null ? opts.size : (count ? total/count : 0);
+  const days = [];
+  let need = backlog, avail = 0;
+  for(let i=0;i<1100;i++){
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate()+i, 12);
+    const key = localYMD(d);
+    const off = isDayOff(d);
+    if(!off && !(i===0 && now.getHours() >= Number(db.workEndHour ?? 18))) avail += capacity;
+    need += due[key]||0;
+    days.push({key, off, due:due[key]||0, need, slack:avail-need});
+    if(i>=60 && key>=lastDue && avail-need>=typical) break;
+  }
+  let earliest = null, min = Infinity;
+  for(let j=days.length-1;j>0;j--){
+    min = Math.min(min, days[j].slack);
+    if(!days[j].off && min>=typical) earliest = days[j].key;
+  }
+  return {capacity, days, backlog, noDate, typical, earliest};
+}
+
+// عدد أيام العمل خلال 7 أيام بداية من إزاحة معيّنة عن النهاردة
+function workDaysInWeek(offset){
+  let n = 0;
+  for(let i=0;i<7;i++){
+    const d = new Date(); d.setDate(d.getDate()+offset+i);
+    if(!isDayOff(d)) n++;
+  }
+  return n;
+}
+
+function safetyWorkDays(){
+  const avgDelay = avgDelayDays();
+  return avgDelay>0.5 ? 2+Math.ceil(avgDelay) : 2;
+}
+
+// يضيف أيام عمل بعد تاريخ معيّن
+function addWorkDaysAfter(dateStr, n){
+  const d = parseLocalDate(dateStr);
+  while(n>0){ d.setDate(d.getDate()+1); if(!isDayOff(d)) n--; }
+  return localYMD(d);
+}
+
 function calcPendingWorkValue(excludeId){
   return db.orders
     .filter(o=>o.status!=='تم التسليم' && o.id!==excludeId)
@@ -2678,14 +2746,11 @@ function autoSuggestDate(force){
     itemsSum += qty*price;
   });
   const extra = Number(document.getElementById('f_extra').value)||0;
-  const capacity = Number(db.dailyCapacity)||500;
-  const pending = calcPendingWorkValue(currentEditingOrderId) + itemsSum + extra;
-  const daysNeeded = Math.max(1, Math.ceil(pending/capacity));
-  const avgDelay = avgDelayDays();
-  const safetyDays = avgDelay>0.5 ? 2+Math.ceil(avgDelay) : 2;
-  const totalDays = daysNeeded + safetyDays;
-  const suggested = addWorkDaysFromNow(totalDays);
-  const suggestedStr = localYMD(suggested);
+  const editing = db.orders.find(o=>o.id===currentEditingOrderId);
+  const ratio = editing && orderTotal(editing)>0 && orderWorkValue(editing)>0 ? orderWorkValue(editing)/orderTotal(editing) : 1;
+  const plan = capacityPlan({excludeId:currentEditingOrderId, size:(itemsSum+extra)*ratio});
+  if(!plan.earliest){ if(force) toast('مفيش موعد متاح بالطاقة الحالية — راجع السعة اليومية'); return; }
+  const suggestedStr = addWorkDaysAfter(plan.earliest, safetyWorkDays());
   document.getElementById('f_dateDelivery').value = suggestedStr;
   dateManuallyEdited = !force ? dateManuallyEdited : false;
   checkDeliveryDateWarning();
@@ -5010,7 +5075,7 @@ function renderAdvancedAnalytics(){
   const now = new Date();
   const todayS = todayStr();
   const capacity = Number(db.dailyCapacity)||500;
-  const weekCapacity = capacity*7;
+  const weekCapacity = capacity*workDaysInWeek(1);
 
   // 1) توقع إيراد الشهر القادم — متوسط تحصيل آخر 3 شهور فيهم دخل فعلي
   const last3 = [];
@@ -5024,8 +5089,8 @@ function renderAdvancedAnalytics(){
 
   // 2) تنبيه تكدس الأسبوع القادم
   const in7 = localYMD(new Date(Date.now()+7*86400000));
-  const nextWeekOrders = db.orders.filter(o=>o.status!=='تم التسليم' && o.dateDelivery && o.dateDelivery>todayS && o.dateDelivery<=in7);
-  const nextWeekValue = nextWeekOrders.reduce((s,o)=>s+orderTotal(o),0);
+  const nextWeekOrders = db.orders.filter(o=>o.status!=='تم التسليم' && o.dateDelivery && o.dateDelivery<=in7);
+  const nextWeekValue = nextWeekOrders.reduce((s,o)=>s+orderWorkValue(o),0);
   const congested = nextWeekValue > weekCapacity;
 
   // 3) متوسط قيمة الطلب (AOV) الشهر الحالي مقابل السابق
@@ -5060,7 +5125,8 @@ function renderAdvancedAnalytics(){
   // 6) نسبة استخدام الطاقة — قيمة الطلبات المُستلمة آخر 7 أيام مقابل الطاقة الأسبوعية
   const sevenDaysAgo = localYMD(new Date(Date.now()-6*86400000));
   const receivedLast7Value = db.orders.filter(o=>o.dateReceived && o.dateReceived>=sevenDaysAgo && o.dateReceived<=todayS).reduce((s,o)=>s+orderTotal(o),0);
-  const utilizationPct = weekCapacity ? Math.round((receivedLast7Value/weekCapacity)*100) : 0;
+  const pastCapacity = capacity*workDaysInWeek(-6);
+  const utilizationPct = pastCapacity ? Math.round((receivedLast7Value/pastCapacity)*100) : 0;
 
   // 7) تكلفة التأخير — قيمة الطلبات المتأخرة حالياً
   const delayCost = db.orders.filter(isOverdue).reduce((s,o)=>s+orderTotal(o),0);
@@ -5147,7 +5213,8 @@ function shareAnalyticsSummary(){
   const sevenDaysAgo = localYMD(new Date(Date.now()-6*86400000));
   const todayS = todayStr();
   const receivedLast7Value = db.orders.filter(o=>o.dateReceived && o.dateReceived>=sevenDaysAgo && o.dateReceived<=todayS).reduce((s,o)=>s+orderTotal(o),0);
-  const utilizationPct = capacity*7 ? Math.round((receivedLast7Value/(capacity*7))*100) : 0;
+  const pastCapacity = capacity*workDaysInWeek(-6);
+  const utilizationPct = pastCapacity ? Math.round((receivedLast7Value/pastCapacity)*100) : 0;
 
   const msg =
 `🔮 ملخص تحليلات ${db.workshopName||'الورشة'}
@@ -6078,20 +6145,21 @@ function saveDebtThreshold(){
 // الحالية (بعد التعديل) — مرتبة حسب أسبقية الاستلام (الأقدم يتحسب أولاً)
 function recalculateAllDeliveryDates(){
   const capacity = Number(db.dailyCapacity)||500;
-  const avgDelay = avgDelayDays();
-  const safetyDays = avgDelay>0.5 ? 2+Math.ceil(avgDelay) : 2;
-
-  const active = db.orders
-    .filter(o=>o.status!=='تم التسليم')
-    .sort((a,b)=>(a.dateReceived||'').localeCompare(b.dateReceived||'') || String(a.id).localeCompare(String(b.id)));
-
-  let cumValue = 0;
-  active.forEach(o=>{
-    cumValue += orderTotal(o);
-    const daysNeeded = Math.max(1, Math.ceil(cumValue/capacity));
-    const totalDays = daysNeeded + safetyDays;
-    o.dateDelivery = localYMD(addWorkDaysFromNow(totalDays));
-  });
+  const safety = safetyWorkDays();
+  const afterHours = new Date().getHours() >= Number(db.workEndHour ?? 18);
+  let cum = 0;
+  db.orders
+    .filter(o=>orderWorkValue(o)>0)
+    .sort((a,b)=>(a.dateReceived||'').localeCompare(b.dateReceived||'') || String(a.id).localeCompare(String(b.id)))
+    .forEach(o=>{
+      cum += orderWorkValue(o);
+      let days = Math.max(1, Math.ceil(cum/capacity)) + safety;
+      if(!afterHours && !isDayOff(new Date())) days--; // النهاردة يوم شغل محسوب
+      const next = days>0 ? addWorkDaysAfter(todayStr(), days) : todayStr();
+      if(next===o.dateDelivery) return;
+      if(o.dateDelivery && !o.originalDateDelivery) o.originalDateDelivery = o.dateDelivery;
+      o.dateDelivery = next; o.updatedAt = Date.now();
+    });
 
   saveDB();
   renderAll();

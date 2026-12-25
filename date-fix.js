@@ -41,7 +41,7 @@
   function getToday() {
     // نستخدم نفس منطق todayStr() الأصلي لضمان الاتساق
     var now = new Date();
-    var utc = new Date(now.toISOString().slice(0, 10));
+    var utc = new Date(window.localYMD ? window.localYMD(now) : now.toISOString().slice(0, 10));
     return Date.UTC(utc.getUTCFullYear(), utc.getUTCMonth(), utc.getUTCDate(), 12, 0, 0);
   }
   

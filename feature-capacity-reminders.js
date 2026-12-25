@@ -12,41 +12,34 @@
 
   /* ---------- 1) جدولة السعة القادمة ---------- */
   function buildCapacityScheduleHtml(){
-    var capacity = Number(db.dailyCapacity)||500;
-    var days = [];
-    var base = new Date();
-    for(var i=0;i<10;i++){
-      var day = new Date(base.getFullYear(), base.getMonth(), base.getDate()+i);
-      var key = day.toISOString().slice(0,10);
-      var value = db.orders.filter(function(o){
-        return o.status!=='تم التسليم' && o.dateDelivery===key;
-      }).reduce(function(s,o){ return s + orderTotal(o); }, 0);
-      var pct = capacity>0 ? Math.round((value/capacity)*100) : 0;
-      days.push({key:key, value:value, pct:pct});
-    }
+    var p = capacityPlan();
+    var money = function(n){ return Math.round(n).toLocaleString('ar-EG'); };
+    var short = p.days.filter(function(d){ return d.slack<0; })[0];
 
-    var overDays = days.filter(function(d){ return d.pct>100; });
-    var summary = overDays.length>0
+    var html = short
       ? '<div class="alert-banner danger" style="margin-bottom:10px;"><span class="ic">⚠️</span><div>'
-        + 'عندك <b>'+overDays.length+'</b> يوم من أصل 10 أيام جايين فوق طاقتك اليومية ('+capacity.toLocaleString('ar-EG')+' ج.م). '
-        + 'فكّر تأجل استلام طلبات جديدة لتلك الأيام أو تزود الطاقة اليومية من الإعدادات.</div></div>'
-      : '<div class="meta" style="margin-bottom:8px;">طاقتك اليومية الحالية: '+capacity.toLocaleString('ar-EG')+' ج.م — تقدر تغيّرها من الإعدادات.</div>';
+        + 'الشغل المطلوب حتى <b>'+fmtDate(short.key)+'</b> أكبر من طاقتك بحوالي <b>'+money(-short.slack)+' ج.م</b>.</div></div>'
+      : '<div class="meta" style="margin-bottom:8px;">✅ كل المواعيد الحالية تكفيها طاقتك.</div>';
+    if(p.earliest){
+      html += '<div class="meta" style="margin-bottom:8px;">📅 أقرب موعد لطلب جديد'
+        + (p.typical ? ' متوسط (≈ '+money(p.typical)+' ج.م)' : '')
+        + ': <b>'+fmtDate(p.earliest)+'</b> (بدون أيام احتياط)</div>';
+    }
+    if(p.backlog) html += '<div class="meta">⏰ شغل متأخر داخل الحساب: '+money(p.backlog)+' ج.م</div>';
+    if(p.noDate) html += '<div class="meta">❔ طلبات بدون موعد (خارج الحساب): '+p.noDate.toLocaleString('ar-EG')+'</div>';
+    html += '<div class="meta" style="margin:6px 0;">طاقتك اليومية: '+money(p.capacity)+' ج.م</div>';
 
-    var rows = days.map(function(d){
-      var color = d.pct>100 ? 'var(--danger)' : (d.pct>=70 ? '#C89B2C' : 'var(--ok)');
-      var barPct = Math.min(d.pct, 100);
-      return '<div style="margin-bottom:9px;">'
-        + '<div class="meta" style="display:flex;justify-content:space-between;">'
-        +   '<span>'+fmtDate(d.key)+'</span>'
-        +   '<span>'+d.value.toLocaleString('ar-EG')+' / '+capacity.toLocaleString('ar-EG')+' ج.م ('+d.pct+'%)</span>'
-        + '</div>'
+    return html + p.days.slice(0,10).map(function(d){
+      var head = '<div class="meta" style="display:flex;justify-content:space-between;gap:8px;"><span>'+fmtDate(d.key)+'</span>';
+      if(d.off) return '<div style="margin-bottom:9px;">'+head+'<span>🌿 '+escapeHtml(dayOffLabel(d.key))+(d.due?' — فيه تسليم':'')+'</span></div></div>';
+      var avail = d.need + d.slack;
+      var pct = avail>0 ? Math.round(d.need/avail*100) : (d.need>0 ? 101 : 0);
+      var color = d.slack<0 ? 'var(--danger)' : (pct>=70 ? '#C89B2C' : 'var(--ok)');
+      var label = d.slack<0 ? 'عجز '+money(-d.slack)+' ج.م' : 'فاضي '+money(d.slack)+' ج.م';
+      return '<div style="margin-bottom:9px;">'+head+'<span>'+(d.due?'تسليم '+money(d.due)+' · ':'')+label+'</span></div>'
         + '<div style="background:var(--stitch,#e5e0d5);border-radius:6px;height:8px;overflow:hidden;">'
-        +   '<div style="width:'+barPct+'%;height:100%;background:'+color+';"></div>'
-        + '</div>'
-        + '</div>';
+        + '<div style="width:'+Math.min(pct,100)+'%;height:100%;background:'+color+';"></div></div></div>';
     }).join('');
-
-    return summary + rows;
   }
 
   function ensureCapacityWidget(){
