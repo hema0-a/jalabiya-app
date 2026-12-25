@@ -57,7 +57,8 @@
     'feature-delivery-signature.js',
     'feature-reschedule.js',
     'feature-season.js',
-    'feature-winback.js'
+    'feature-winback.js',
+    'feature-home-planning.js'
   ];
 
   // ---------- إعادة تشغيل مستمعات DOMContentLoaded / load ----------
