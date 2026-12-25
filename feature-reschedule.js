@@ -7,7 +7,7 @@
 
   // بنقدّم بس، وعمرنا ما بنأخّر. الأقرب موعداً له الأولوية، ويوم الإجازة بيتعدّى
   function proposals(){
-    const days = capacityPlan().days;
+    const days = capacityPlan({capacity:normalCapacity()}).days; // من غير حصة المستعجل
     const slack = days.map(d=>d.slack);
     const out = [];
     db.orders.filter(o=>isOpen(o) && o.dateDelivery>todayStr())
