@@ -54,7 +54,8 @@
     'feature-save-unsaved-fix.js',
     'feature-customjs-guard.js',
     'feature-pin-security.js',
-    'feature-delivery-signature.js'
+    'feature-delivery-signature.js',
+    'feature-reschedule.js'
   ];
 
   // ---------- إعادة تشغيل مستمعات DOMContentLoaded / load ----------
