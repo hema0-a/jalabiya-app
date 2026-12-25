@@ -41,6 +41,8 @@
     toast('اتعدلت الطاقة اليومية — مواعيد الطلبات الحالية زي ما هي');
   };
 
+  window.saveUrgentReserve = function(v){ db.urgentReservePct = Math.min(50, Math.max(0, Number(v)||0)); saveDB(); renderHome(); };
+
   window.delayContact = function(id){
     var o = db.orders.find(function(x){ return x.id===id; });
     var c = o && customerById(o.customerId);
@@ -72,6 +74,7 @@
       cap += '<div class="meta">اللي سلّمته فعلاً آخر ٨ أسابيع: <b>'+n(v)+' ج.م</b> في يوم الشغل. لو الشغل كان قليل، فطاقتك الحقيقية أعلى من كده.</div>';
       if(v>0 && Math.abs(v-set)/set>=0.1) cap += '<button class="btn sm secondary" onclick="useActualCapacity('+v+')">استخدم '+n(v)+'</button>';
     }
+    cap += '<div class="field" style="margin-top:6px;"><label>حصة محجوزة للمستعجل (%)</label><input type="number" min="0" max="50" value="'+urgentReservePct()+'" onchange="saveUrgentReserve(this.value)"></div>';
     var urgent = list.filter(function(r){ return r.risk || r.tight; });
     w.innerHTML = '<div class="section-title">⏰ متابعة التأخير</div>' + cap
       + (urgent.length ? urgent.slice(0,15).map(row).join('') : '<div class="meta">✅ مفيش طلبات مهددة بالتأخير.</div>');

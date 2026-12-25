@@ -2576,6 +2576,7 @@ function openOrderModal(id, presetCustomerId){
       <div class="field"><label>تاريخ الاستلام</label><input id="f_dateReceived" type="date" value="${o?o.dateReceived:todayStr()}"></div>
       <div class="field"><label>تاريخ التسليم</label><input id="f_dateDelivery" type="date" value="${o?o.dateDelivery:''}" onchange="dateManuallyEdited=true;checkDeliveryDateWarning();"></div>
       <div id="f_dateDeliveryWarn" class="meta" style="color:var(--danger);margin-top:-8px;"></div>
+      <div id="f_impactWarn" class="meta" style="color:var(--danger);"></div>
     </div>
     <div class="btn-row" style="margin-top:-4px;margin-bottom:10px;">
       <button type="button" class="btn sm outline" onclick="autoSuggestDate(true)">📅 اقتراح موعد تلقائي</button>
@@ -2597,7 +2598,7 @@ function openOrderModal(id, presetCustomerId){
     </div>
     <div id="vipDiscountBadge" class="meta" style="display:none;color:#9a6b00;margin:-6px 0 6px;">⭐ العميل ده VIP — تم اقتراح خصم تلقائي، وتقدر تغيّره أو تلغيه من فوق</div>
     <div class="field"><label>نسبة ضريبة/رسوم إضافية على هذا الطلب (%)</label><input id="f_taxPercent" type="number" min="0" step="0.1" value="${o?(o.taxPercent!==undefined?o.taxPercent:0):(db.taxDefaultPercent||0)}" oninput="recalcItemsTotal()"></div>
-    <div class="field"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input id="f_urgent" type="checkbox" style="width:18px;height:18px;" ${o&&o.urgent?'checked':''} onchange="onUrgentToggle()"> 🔥 طلب مستعجل</label></div>
+    <div class="field"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input id="f_urgent" type="checkbox" style="width:18px;height:18px;" ${o&&o.urgent?'checked':''} onchange="onUrgentToggle();autoSuggestDate();checkDeliveryImpact()"> 🔥 طلب مستعجل</label></div>
     <div class="field" id="urgentFeeFieldWrap" style="display:${o&&o.urgent?'block':'none'};">
       <label>نسبة رسوم الاستعجال (%)</label>
       <input id="f_urgentFeePercent" type="number" min="0" step="0.1" value="${o&&o.urgentFeePercent!==undefined?o.urgentFeePercent:(db.urgentFeeDefaultPercent||0)}" oninput="recalcItemsTotal()">
@@ -2660,9 +2661,33 @@ function orderWorkValue(o){
 }
 
 // خطة السعة التراكمية — المصدر الوحيد لكل حسابات المواعيد
+// حصة محجوزة للمستعجل: المواعيد العادية بتتحسب على الباقي بس
+function urgentReservePct(){
+  const v = db.urgentReservePct===undefined ? 15 : Number(db.urgentReservePct)||0;
+  return Math.min(50, Math.max(0, v));
+}
+function normalCapacity(){
+  return (Number(db.dailyCapacity)||500) * (1-urgentReservePct()/100);
+}
+
+// الطلبات اللي هتتأخر بسبب إضافة طلب بقيمة وموعد معيّنين (ومكانتش متأخرة قبله)
+function ordersDelayedBy(value, date, excludeId){
+  const plan = capacityPlan({excludeId, until:date});
+  const today = todayStr();
+  const open = db.orders.filter(o=>o.id!==excludeId && o.dateDelivery>=today && orderWorkValue(o)>0)
+    .sort((a,b)=>a.dateDelivery.localeCompare(b.dateDelivery));
+  const availBy = key=>{ const d = plan.days.filter(x=>x.key<=key).pop(); return d ? d.need+d.slack : 0; };
+  let cum = plan.backlog;
+  return open.filter(o=>{
+    cum += orderWorkValue(o);
+    const avail = availBy(o.dateDelivery);
+    return o.dateDelivery>=date && cum<=avail && cum+value>avail;
+  });
+}
+
 function capacityPlan(opts){
   opts = opts||{};
-  const capacity = Number(db.dailyCapacity)||500;
+  const capacity = opts.capacity || Number(db.dailyCapacity)||500;
   const now = new Date();
   const today = localYMD(now);
   const due = {};
@@ -2748,9 +2773,10 @@ function autoSuggestDate(force){
   const extra = Number(document.getElementById('f_extra').value)||0;
   const editing = db.orders.find(o=>o.id===currentEditingOrderId);
   const ratio = editing && orderTotal(editing)>0 && orderWorkValue(editing)>0 ? orderWorkValue(editing)/orderTotal(editing) : 1;
-  const plan = capacityPlan({excludeId:currentEditingOrderId, size:(itemsSum+extra)*ratio});
+  const urgent = !!(document.getElementById('f_urgent')||{}).checked;
+  const plan = capacityPlan({excludeId:currentEditingOrderId, size:(itemsSum+extra)*ratio, capacity: urgent ? undefined : normalCapacity()});
   if(!plan.earliest){ if(force) toast('مفيش موعد متاح بالطاقة الحالية — راجع السعة اليومية'); return; }
-  const suggestedStr = addWorkDaysAfter(plan.earliest, safetyWorkDays());
+  const suggestedStr = urgent ? plan.earliest : addWorkDaysAfter(plan.earliest, safetyWorkDays());
   document.getElementById('f_dateDelivery').value = suggestedStr;
   dateManuallyEdited = !force ? dateManuallyEdited : false;
   checkDeliveryDateWarning();
@@ -2758,7 +2784,24 @@ function autoSuggestDate(force){
 }
 
 // يظهر تنبيه فوري تحت حقل تاريخ التسليم لو الموعد المختار يصادف عيد أو يوم الإجازة الأسبوعية
+function checkDeliveryImpact(){
+  const box = document.getElementById('f_impactWarn');
+  const date = document.getElementById('f_dateDelivery').value;
+  if(!box) return;
+  let value = 0;
+  document.querySelectorAll('#itemsContainer .item-row').forEach(row=>{
+    value += Math.max(1, Number(row.querySelector('.it-qty').value)||1) * (Number(row.querySelector('.it-price').value)||0);
+  });
+  value += Number(document.getElementById('f_extra').value)||0;
+  const editing = db.orders.find(o=>o.id===currentEditingOrderId);
+  if(editing && orderTotal(editing)>0) value *= orderWorkValue(editing)/orderTotal(editing);
+  const hit = date && value>0 ? ordersDelayedBy(value, date, currentEditingOrderId) : [];
+  box.textContent = hit.length ? '⚠️ قبول الطلب بالموعد ده هيأخر '+hit.length.toLocaleString('ar-EG')+' طلب: '
+    + hit.slice(0,3).map(o=>(customerById(o.customerId)||{}).name||'عميل').join('، ') : '';
+}
+
 function checkDeliveryDateWarning(){
+  checkDeliveryImpact();
   const field = document.getElementById('f_dateDelivery');
   const warnBox = document.getElementById('f_dateDeliveryWarn');
   if(!field || !warnBox) return;
@@ -6144,7 +6187,7 @@ function saveDebtThreshold(){
 // بنفس منطق اقتراح الموعد عند إنشاء الطلب، لكن بناءً على الطاقة الاستيعابية
 // الحالية (بعد التعديل) — مرتبة حسب أسبقية الاستلام (الأقدم يتحسب أولاً)
 function recalculateAllDeliveryDates(){
-  const capacity = Number(db.dailyCapacity)||500;
+  const capacity = normalCapacity();
   const safety = safetyWorkDays();
   const afterHours = new Date().getHours() >= Number(db.workEndHour ?? 18);
   let cum = 0;

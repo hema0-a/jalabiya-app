@@ -8,7 +8,7 @@
     var d = parseLocalDate(eid); d.setDate(d.getDate()-1);
     var deadline = localYMD(d), today = todayStr();
     if(deadline <= today) return {eid:eid, ended:true};
-    var p = capacityPlan({size:0, until:deadline});
+    var p = capacityPlan({size:0, until:deadline, capacity:normalCapacity()});
     var free = Math.max(0, Math.min.apply(null, p.days.filter(function(x){ return x.key>=deadline; }).map(function(x){ return x.slack; })));
     var values = db.orders.map(orderTotal).filter(function(v){ return v>0; });
     var typical = values.length ? values.reduce(function(a,b){ return a+b; },0)/values.length : 0;

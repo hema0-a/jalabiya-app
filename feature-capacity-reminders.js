@@ -13,6 +13,7 @@
   /* ---------- 1) جدولة السعة القادمة ---------- */
   function buildCapacityScheduleHtml(){
     var p = capacityPlan();
+    p.earliest = capacityPlan({size:p.typical, capacity:normalCapacity()}).earliest;
     var money = function(n){ return Math.round(n).toLocaleString('ar-EG'); };
     var short = p.days.filter(function(d){ return d.slack<0; })[0];
 
