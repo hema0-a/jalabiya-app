@@ -2,6 +2,7 @@
    بينقل الكروت الموجودة بس، من غير ما يغيّر حساباتها. لإلغائه: شيله من boot-loader.js */
 (function(){
   var SECTIONS = [
+    {id:'delays',   title:'⏰ متابعة التأخير'},
     {id:'capacity', title:'📊 جدولة السعة'},
     {id:'season',   title:'🌙 خطة العيد'},
     {id:'winback',  title:'📣 رجّع زبائنك'}
@@ -10,6 +11,7 @@
 
   function hint(id){
     try{
+      if(id==='delays'){ var d = document.getElementById('widget-delays'); var k = d ? Number(d.getAttribute('data-risk')) : 0; return k ? n(k)+' مهدد' : 'تمام'; }
       if(id==='capacity'){ var p = capacityPlan(); return p.earliest ? 'أقرب موعد '+fmtDate(p.earliest) : 'مفيش موعد متاح'; }
       if(id==='season'){ var s = seasonPlan(); return s.ended ? 'حدد تاريخ العيد' : s.count===0 ? 'اكتمل' : s.count===null ? '' : 'باقي '+n(s.count)+' طلب'; }
       var m = document.querySelector('#widget-winback .meta'); return m ? m.textContent.split(' لم')[0] : '';
