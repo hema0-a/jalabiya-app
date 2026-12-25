@@ -55,4 +55,4 @@ self.addEventListener('notificationclick', function(event){
 
 // العمل من غير إنترنت: نفس منطق sw.js (المتصفح بيسمح بخدمة واحدة بس للمجلد).
 // غيّر الرقم مع كل تغيير لـ CACHE_NAME في sw.js.
-importScripts('sw.js?v=36');
+importScripts('sw.js?v=37');

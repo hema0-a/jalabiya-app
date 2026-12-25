@@ -20,16 +20,18 @@
   }
 
   /* ---------- 1) حساب المستحق لكل عامل ---------- */
-  function workerPieceEarnings(workerId){
-    return (db.orders||[]).reduce((s,o)=>{
-      // [توزيع القطع] لو الطلب متوزّع على عمال بنحسب قطع العامل بس (feature-worker-split.js)، وإلا الإسناد الكامل القديم
+  // شغل العامل طلب بطلب. السعر المثبّت على الطلب (workerRates) له الأولوية على سعر العامل الحالي
+  function workerPieceLines(w){
+    return (db.orders||[]).map(o=>{
+      let qty = 0;
       if(typeof window.orderWorkerShares === 'function'){
-        return s + window.orderWorkerShares(o).filter(x=>x.workerId===workerId).reduce((a,x)=>a+x.qty,0);
+        qty = window.orderWorkerShares(o).filter(x=>x.workerId===w.id).reduce((a,x)=>a+x.qty,0);
+      } else if(o.assignedWorkerId===w.id){
+        qty = Array.isArray(o.items) ? o.items.reduce((a,it)=>a+(Number(it.qty)||1),0) : 1;
       }
-      if(o.assignedWorkerId!==workerId) return s;
-      const itemsQty = Array.isArray(o.items) ? o.items.reduce((a,it)=>a+(Number(it.qty)||1),0) : 1;
-      return s + itemsQty;
-    }, 0);
+      const fixed = o.workerRates && o.workerRates[w.id];
+      return {o, qty, rate: Number(fixed!==undefined ? fixed : w.pieceRate)||0};
+    }).filter(x=>x.qty>0);
   }
 
   function workerPaidTotal(workerId){
@@ -38,8 +40,9 @@
 
   function calcWorkerDue(w){
     ensureWorkersDefaults();
-    const pieces = workerPieceEarnings(w.id);
-    const pieceDue = w.payType==='piece' || w.payType==='both' ? pieces*(Number(w.pieceRate)||0) : 0;
+    const lines = workerPieceLines(w);
+    const pieces = lines.reduce((s,x)=>s+x.qty,0);
+    const pieceDue = w.payType==='piece' || w.payType==='both' ? lines.reduce((s,x)=>s+x.qty*x.rate,0) : 0;
     const monthlyDue = w.payType==='monthly' || w.payType==='both' ? (Number(w.monthlySalary)||0) : 0;
     const totalEarned = pieceDue + monthlyDue;
     const paid = workerPaidTotal(w.id);
@@ -167,7 +170,7 @@
     document.getElementById('workerPieceField').style.display = (type==='piece'||type==='both') ? 'block':'none';
   };
 
-  window.saveWorker = function(id){
+  window.saveWorker = async function(id){
     ensureWorkersDefaults();
     const name = document.getElementById('f_workerName').value.trim();
     if(!name){ toast('أدخل اسم العامل'); return; }
@@ -176,6 +179,19 @@
     const pieceRate = Number(document.getElementById('f_workerPiece').value)||0;
     if(id){
       const w = db.workers.find(x=>x.id===id);
+      const paysPieces = t => t==='piece' || t==='both';
+      const oldRate = paysPieces(w.payType) ? Number(w.pieceRate)||0 : 0;
+      const newRate = paysPieces(payType) ? pieceRate : 0;
+      const lines = workerPieceLines(w);
+      if(oldRate!==newRate && lines.length){
+        const keep = await appConfirm('سعر القطعة اتغيّر. الشغل المسند قبل كده يتحسب بأنهي سعر؟', {okText:'بالسعر القديم', cancelText:'بالجديد (تصحيح)'});
+        lines.forEach(({o})=>{
+          const rates = Object.assign({}, o.workerRates);
+          if(!keep) delete rates[w.id];
+          else if(rates[w.id]===undefined) rates[w.id] = oldRate;
+          o.workerRates = rates; o.updatedAt = Date.now();
+        });
+      }
       Object.assign(w, {name, payType, monthlySalary, pieceRate});
     } else {
       db.workers.push({id:uid(), name, payType, monthlySalary, pieceRate, active:true});
@@ -212,6 +228,56 @@
     renderWorkersPage();
   };
 
+  /* ---------- سجل الدفعات وكشف الحساب ---------- */
+  const money = n => Math.round(n).toLocaleString('ar-EG')+' ج.م';
+  function periodStart(period){
+    const d = new Date();
+    if(period==='week') return localYMD(new Date(d.getFullYear(), d.getMonth(), d.getDate()-6));
+    if(period==='month') return localYMD(new Date(d.getFullYear(), d.getMonth(), 1));
+    return '';
+  }
+  function statementText(w, period){
+    const from = periodStart(period), inRange = d => !from || (d||'')>=from;
+    const due = calcWorkerDue(w);
+    const paysPieces = w.payType==='piece' || w.payType==='both';
+    const lines = workerPieceLines(w).filter(x=>inRange(x.o.dateReceived));
+    const pays = db.workerPayments.filter(p=>p.workerId===w.id && inRange(p.date));
+    const out = ['كشف حساب: '+w.name, {week:'آخر 7 أيام', month:'الشهر الحالي', all:'من البداية'}[period]];
+    if(paysPieces){
+      out.push('', 'الشغل (حسب تاريخ استلام الطلب):');
+      lines.forEach(x=>{ const c = customerById(x.o.customerId); out.push(fmtDate(x.o.dateReceived)+' — '+(c?c.name:'عميل محذوف')+': '+x.qty+' × '+money(x.rate)+' = '+money(x.qty*x.rate)); });
+      out.push('مجموع الشغل: '+money(lines.reduce((s,x)=>s+x.qty*x.rate,0)));
+    }
+    out.push('', 'الدفعات:');
+    pays.forEach(p=>out.push(fmtDate(p.date)+' — '+money(p.amount)));
+    out.push('مجموع المدفوع: '+money(pays.reduce((s,p)=>s+Number(p.amount||0),0)), '', 'المتبقي الكلي حتى الآن: '+money(due.remaining));
+    return out.join('\n');
+  }
+  window.openWorkerStatement = function(workerId, period){
+    ensureWorkersDefaults();
+    const w = db.workers.find(x=>x.id===workerId); if(!w) return;
+    period = period || 'week';
+    const tab = (k,t)=>`<button class="btn sm ${k===period?'':'outline'}" onclick="openWorkerStatement('${w.id}','${k}')">${t}</button>`;
+    const pays = db.workerPayments.filter(p=>p.workerId===w.id).slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+    window.__statementText = statementText(w, period);
+    openModal(`<h3>📄 كشف ${escapeHtml(w.name)}</h3>
+      <div class="btn-row">${tab('week','أسبوع')}${tab('month','الشهر')}${tab('all','الكل')}</div>
+      <div id="workerStatementText" style="white-space:pre-wrap;margin:10px 0;">${escapeHtml(window.__statementText)}</div>
+      <button class="btn" onclick="window.open('https://wa.me/?text='+encodeURIComponent(window.__statementText))">📲 إرسال واتساب</button>
+      <h3 style="margin-top:14px;">سجل الدفعات</h3>
+      ${pays.map(p=>`<div class="row" style="margin-bottom:6px;"><span>${fmtDate(p.date)} — ${money(p.amount)}</span><button class="btn sm danger" onclick="deleteWorkerPayment('${p.id}','${period}')">حذف</button></div>`).join('') || '<div class="meta">لا توجد دفعات</div>'}`);
+  };
+  window.deleteWorkerPayment = async function(paymentId, period){
+    const p = db.workerPayments.find(x=>x.id===paymentId); if(!p) return;
+    if(!await appConfirm('حذف دفعة '+money(p.amount)+' بتاريخ '+fmtDate(p.date)+'؟')) return;
+    db.workerPayments = db.workerPayments.filter(x=>x.id!==paymentId);
+    setUndo('حذف دفعة أجر', ()=>{
+      if(!db.workerPayments.some(x=>x.id===p.id)) db.workerPayments.push(p);
+      saveDB(); renderWorkersPage();
+    });
+    saveDB(); renderWorkersPage(); openWorkerStatement(p.workerId, period);
+  };
+
   window.renderWorkersPage = function(){
     ensureWorkersDefaults();
     const box = document.getElementById('workersList');
@@ -233,6 +299,7 @@
         </div>
         <div class="btn-row">
           <button class="btn sm outline" onclick="recordWorkerPayment('${w.id}')">💵 تسجيل دفعة</button>
+          <button class="btn sm secondary" onclick="openWorkerStatement('${w.id}')">📄 كشف الحساب</button>
           <button class="btn sm secondary" onclick="openWorkerModal('${w.id}')">✏️ تعديل</button>
           ${w.active===false
             ? `<button class="btn sm outline" onclick="reactivateWorker('${w.id}')">▶️ إعادة تفعيل</button>`
