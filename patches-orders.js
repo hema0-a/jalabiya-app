@@ -823,38 +823,6 @@
   };
 
   /* ============================================================
-     [14] تسليم جزئي (بالتوافق مع feature-partial-delivery.js)
-     ============================================================ */
-  // ملاحظة: هذا موجود بالفعل في feature-partial-delivery.js
-  // نحتفظ به هنا كنسخة احتياطية في حال لم يتم تحميل الملف
-
-  if (typeof window.openPartialDeliveryModal !== 'function') {
-    window.openPartialDeliveryModal = function(orderId) {
-      var o = db.orders.find(function(x) { return x.id === orderId; });
-      if (!o || !Array.isArray(o.items) || o.items.length === 0) {
-        toast('التسليم الجزئي متاح فقط للطلبات اللي فيها أكتر من صنف');
-        return;
-      }
-      if (!o.partialDeliveries) o.partialDeliveries = {};
-      var delivered = o.partialDeliveries;
-      var rows = o.items.map(function(it, idx) {
-        var already = delivered[idx] || 0;
-        var total = it.qty || 1;
-        return '<div class="field">' +
-          '<label>' + escapeHtml(orderTypeLabel({ items: [it] })) + ' (الإجمالي: ' + total + ')</label>' +
-          '<input type="number" id="pd_item_' + idx + '" min="0" max="' + total + '" value="' + already + '" style="width:100%;">' +
-          '</div>';
-      }).join('');
-      openModal(
-        '<div class="modal-head"><h3>📦 تسليم جزئي</h3><button class="modal-close" onclick="closeModal()">✕</button></div>' +
-        '<p class="meta">حدّد كام قطعة اتسلمت من كل صنف:</p>' +
-        rows +
-        '<button class="btn" onclick="savePartialDelivery(\'' + orderId + '\')">💾 حفظ التسليم الجزئي</button>'
-      );
-    };
-  }
-
-  /* ============================================================
      [15] تراجع متعدد الخطوات (5 مستويات)
      ============================================================ */
   var MAX_UNDO = 5;

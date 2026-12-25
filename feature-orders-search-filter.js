@@ -194,7 +194,7 @@
     anchor.insertAdjacentElement('afterend', row);
 
     var s = document.getElementById('orderSearch');
-    if (s) s.placeholder = '🔍 ابحث بالاسم أو الهاتف أو نوع الجلابية أو رقم الفاتورة...';
+    if (s) s.placeholder = '🔍 اسم، هاتف، نوع أو فاتورة';
     updateUI();
   }
 
