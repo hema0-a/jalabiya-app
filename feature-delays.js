@@ -22,16 +22,18 @@
   // لو اشتغلنا بترتيب المواعيد، كل طلب هيخلص امتى؟
   function forecast(){
     var cum = 0, plan = capacityPlan(), today = todayStr();
-    return db.orders.filter(function(o){ return o.dateDelivery && orderWorkValue(o)>0; })
-      .sort(function(a,b){ return a.dateDelivery.localeCompare(b.dateDelivery); })
-      .map(function(o){
-        cum += orderWorkValue(o);
+    return db.orders.reduce(function(all,o){ return all.concat(orderParts(o)); }, [])
+      .filter(function(p){ return p.date; })
+      .sort(function(a,b){ return a.date.localeCompare(b.date); })
+      .map(function(p){
+        var o = p.o;
+        cum += p.value;
         var day = plan.days.filter(function(x){ return x.need+x.slack>=cum; })[0];
         var finish = day ? day.key : null;
-        var inner = internalDate(o.dateDelivery);
-        return {o:o, finish:finish, inner:inner,
-          overdue: o.dateDelivery<today,
-          risk: !finish || finish>o.dateDelivery,
+        var inner = internalDate(p.date);
+        return {o:o, date:p.date, first:p.first, finish:finish, inner:inner,
+          overdue: p.date<today,
+          risk: !finish || finish>p.date,
           tight: !!finish && finish>inner};
       });
   }
@@ -43,22 +45,49 @@
 
   window.saveUrgentReserve = function(v){ db.urgentReservePct = Math.min(50, Math.max(0, Number(v)||0)); saveDB(); renderHome(); };
 
-  window.delayContact = function(id){
+  window.delayContact = function(id, date){
     var o = db.orders.find(function(x){ return x.id===id; });
     var c = o && customerById(o.customerId);
     if(!c || !c.phone){ toast('لا يوجد رقم هاتف مسجل لهذا العميل'); return; }
     var phone = String(c.phone).replace(/[^0-9]/g,'');
     if(phone.startsWith('0')) phone = '2'+phone;
-    openWhatsAppChat(phone, 'أهلاً '+c.name+'، بخصوص طلبك المتفق على تسليمه '+fmtDate(o.dateDelivery)+'، محتاجين نتفق معاك على موعد مناسب. ممكن نتكلم؟');
+    openWhatsAppChat(phone, 'أهلاً '+c.name+'، بخصوص طلبك المتفق على تسليمه '+fmtDate(date||o.dateDelivery)+'، محتاجين نتفق معاك على موعد مناسب. ممكن نتكلم؟');
+  };
+
+  // ---------- التسليم على دفعات ----------
+  window.openBatchModal = function(){
+    var list = db.orders.filter(function(o){ return orderWorkValue(o)>0 && orderQtyInfo(o).left>1; });
+    if(!list.length){ toast('مفيش طلبات مفتوحة فيها أكتر من قطعة'); return; }
+    var options = list.map(function(o){
+      var c = customerById(o.customerId);
+      return '<option value="'+o.id+'">'+escapeHtml(c?c.name:'عميل محذوف')+' — '+n(orderQtyInfo(o).left)+' قطع — '+(o.dateDelivery?fmtDate(o.dateDelivery):'بدون موعد')+(o.firstBatch?' (له دفعة)':'')+'</option>';
+    }).join('');
+    openModal('<h3>📦 تسليم على دفعات</h3><div class="field"><label>الطلب</label><select id="b_order">'+options+'</select></div>'
+      + '<div class="field"><label>قطع الدفعة الأولى</label><input id="b_qty" type="number" min="1" step="1" value="1"></div>'
+      + '<div class="field"><label>موعدها</label><input id="b_date" type="date"></div>'
+      + '<button class="btn" onclick="saveBatch()">💾 حفظ</button> <button class="btn sm outline" onclick="saveBatch(true)">إلغاء دفعة الطلب</button>');
+  };
+
+  window.saveBatch = function(remove){
+    var o = db.orders.find(function(x){ return x.id===document.getElementById('b_order').value; });
+    if(!o) return;
+    if(remove){ delete o.firstBatch; }
+    else {
+      var q = orderQtyInfo(o), qty = Math.floor(Number(document.getElementById('b_qty').value)||0), date = document.getElementById('b_date').value;
+      if(qty<1 || qty>=q.left){ toast('عدد الدفعة لازم يكون من ١ لأقل من '+n(q.left)); return; }
+      if(!date || date<todayStr() || (o.dateDelivery && date>=o.dateDelivery)){ toast('موعد الدفعة لازم يكون من النهاردة وقبل موعد التسليم النهائي'); return; }
+      o.firstBatch = {qty:q.done+qty, date:date};
+    }
+    o.updatedAt = Date.now(); saveDB(); closeModal(); renderHome(); toast('تم الحفظ ✅');
   };
 
   function row(r){
     var c = customerById(r.o.customerId);
     var state = r.overdue ? '🔴 متأخر' : r.risk ? '🟠 مش هيلحق' : r.tight ? '🟡 على الحافة' : '🟢';
     return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;">'
-      + '<div><b>'+escapeHtml(c?c.name:'عميل محذوف')+'</b> '+state+'<div class="meta">خلّصه '+fmtDate(r.inner)+' · الزبون '+fmtDate(r.o.dateDelivery)
+      + '<div><b>'+escapeHtml(c?c.name:'عميل محذوف')+'</b> '+state+'<div class="meta">خلّصه '+fmtDate(r.inner)+' · '+(r.first?'الدفعة الأولى ':'الزبون ')+fmtDate(r.date)
       + (r.risk && r.finish ? ' · المتوقع '+fmtDate(r.finish) : '')+'</div></div>'
-      + (r.risk ? '<button class="btn sm outline" onclick="delayContact(\''+r.o.id+'\')">واتساب</button>' : '')+'</div>';
+      + (r.risk ? '<button class="btn sm outline" onclick="delayContact(\''+r.o.id+'\',\''+r.date+'\')">واتساب</button>' : '')+'</div>';
   }
 
   function render(){
@@ -75,6 +104,7 @@
       if(v>0 && Math.abs(v-set)/set>=0.1) cap += '<button class="btn sm secondary" onclick="useActualCapacity('+v+')">استخدم '+n(v)+'</button>';
     }
     cap += '<div class="field" style="margin-top:6px;"><label>حصة محجوزة للمستعجل (%)</label><input type="number" min="0" max="50" value="'+urgentReservePct()+'" onchange="saveUrgentReserve(this.value)"></div>';
+    cap += '<button class="btn sm secondary" onclick="openBatchModal()">📦 تسليم على دفعات</button>';
     var urgent = list.filter(function(r){ return r.risk || r.tight; });
     w.innerHTML = '<div class="section-title">⏰ متابعة التأخير</div>' + cap
       + (urgent.length ? urgent.slice(0,15).map(row).join('') : '<div class="meta">✅ مفيش طلبات مهددة بالتأخير.</div>');

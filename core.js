@@ -2661,6 +2661,24 @@ function orderWorkValue(o){
 }
 
 // خطة السعة التراكمية — المصدر الوحيد لكل حسابات المواعيد
+// أجزاء الشغل المتبقي ومواعيدها (طلب له دفعة أولى = جزأين)
+function orderQtyInfo(o){
+  const total = (o.items||[]).reduce((s,i)=>s+(Number(i.qty)||0),0);
+  const done = (o.deliveries||[]).reduce((s,d)=>s+(d.items||[]).reduce((t,i)=>t+(Number(i.qty)||0),0),0);
+  return {total, done, left: Math.max(0,total-done)};
+}
+function orderParts(o){
+  const value = orderWorkValue(o);
+  if(value<=0) return [];
+  const b = o.firstBatch, q = orderQtyInfo(o);
+  const first = b && b.date && (!o.dateDelivery || b.date<o.dateDelivery) ? Math.min(q.left, Math.max(0, b.qty-q.done)) : 0;
+  if(first<=0) return [{o, date:o.dateDelivery, value}];
+  const v = value*first/q.left;
+  const parts = [{o, date:b.date, value:v, first:true}];
+  if(value-v>0.001) parts.push({o, date:o.dateDelivery, value:value-v});
+  return parts;
+}
+
 // حصة محجوزة للمستعجل: المواعيد العادية بتتحسب على الباقي بس
 function urgentReservePct(){
   const v = db.urgentReservePct===undefined ? 15 : Number(db.urgentReservePct)||0;
@@ -2674,15 +2692,16 @@ function normalCapacity(){
 function ordersDelayedBy(value, date, excludeId){
   const plan = capacityPlan({excludeId, until:date});
   const today = todayStr();
-  const open = db.orders.filter(o=>o.id!==excludeId && o.dateDelivery>=today && orderWorkValue(o)>0)
-    .sort((a,b)=>a.dateDelivery.localeCompare(b.dateDelivery));
+  const parts = db.orders.filter(o=>o.id!==excludeId).flatMap(orderParts)
+    .filter(p=>p.date>=today).sort((a,b)=>a.date.localeCompare(b.date));
   const availBy = key=>{ const d = plan.days.filter(x=>x.key<=key).pop(); return d ? d.need+d.slack : 0; };
   let cum = plan.backlog;
-  return open.filter(o=>{
-    cum += orderWorkValue(o);
-    const avail = availBy(o.dateDelivery);
-    return o.dateDelivery>=date && cum<=avail && cum+value>avail;
+  const hit = parts.filter(p=>{
+    cum += p.value;
+    const avail = availBy(p.date);
+    return p.date>=date && cum<=avail && cum+value>avail;
   });
+  return [...new Set(hit.map(p=>p.o))];
 }
 
 function capacityPlan(opts){
@@ -2697,10 +2716,14 @@ function capacityPlan(opts){
     const v = orderWorkValue(o);
     if(v<=0) return;
     total += v; count++;
-    if(!o.dateDelivery){ noDate++; return; }
-    if(o.dateDelivery < today){ backlog += v; return; }
-    due[o.dateDelivery] = (due[o.dateDelivery]||0) + v;
-    if(o.dateDelivery > lastDue) lastDue = o.dateDelivery;
+    let undated = false;
+    orderParts(o).forEach(p=>{
+      if(!p.date){ undated = true; return; }
+      if(p.date < today){ backlog += p.value; return; }
+      due[p.date] = (due[p.date]||0) + p.value;
+      if(p.date > lastDue) lastDue = p.date;
+    });
+    if(undated) noDate++;
   });
   const typical = opts.size!=null ? opts.size : (count ? total/count : 0);
   const days = [];

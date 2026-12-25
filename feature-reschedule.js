@@ -15,7 +15,7 @@
       .forEach(o=>{
         const value = orderWorkValue(o);
         const end = days.findIndex(d=>d.key===o.dateDelivery);
-        if(end<0 || value<=0) return;
+        if(end<0 || value<=0 || orderParts(o).length>1) return; // طلب الدفعات مواعيده متفق عليها
         // التقديم ممكن لو كل الأيام من الموعد الجديد للقديم فيها فراغ يكفي الطلب
         let start = end;
         while(start>1 && slack[start-1]>=value) start--;
