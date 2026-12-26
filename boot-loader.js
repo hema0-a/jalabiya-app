@@ -63,7 +63,8 @@
     'feature-delays.js',
     'feature-home-planning.js',
     'feature-home-collapse.js',
-    'feature-home-workday.js'
+    'feature-home-workday.js',
+    'feature-order-form-tidy.js'
   ];
 
   // ---------- إعادة تشغيل مستمعات DOMContentLoaded / load ----------
