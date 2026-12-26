@@ -61,6 +61,25 @@
     });
   }
 
-  function init(){ finance(); settings(); }
+  // يلف عنصر جوه قسم مطوي، ويفتكر لو سبته مفتوح
+  function fold(id, title){
+    var el = document.getElementById(id);
+    if(!el || el.parentElement.classList.contains('page-fold')) return;
+    var key = 'jalabiya_fold_'+id;
+    var d = document.createElement('details');
+    d.className = 'page-fold'; d.style.marginBottom = '10px';
+    d.innerHTML = '<summary style="cursor:pointer;padding:11px 0;font-weight:700;">'+title+'</summary>';
+    try{ d.open = localStorage.getItem(key)==='1'; }catch(e){}
+    el.parentElement.insertBefore(d, el);
+    d.appendChild(el);
+    d.addEventListener('toggle', function(){ try{ localStorage.setItem(key, d.open?'1':'0'); }catch(e){} });
+  }
+
+  function init(){
+    finance(); settings();
+    fold('deliveriesCalendar', '🗓️ تقويم المواعيد');
+    fold('dailyTipCard', '💡 نصيحة اليوم');
+    fold('whatifSimulatorCard', '🔮 محاكي «ماذا لو»');
+  }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
