@@ -35,7 +35,10 @@
   }
 
   function buildWorkplan(){
-    const active = (db.orders||[]).filter(o=>o.status!=='تم التسليم');
+    // من غير الجاهز والموقوف، ومن غير اللي ظاهر أصلاً في «شغل النهاردة»
+    const todayShown = !isDayOff(new Date()) && (db.homeWidgets||[]).every(w=>w.id!=='today' || w.visible);
+    const shown = new Set(todayShown ? computeTodayQueue().queue.map(o=>o.id) : []);
+    const active = (db.orders||[]).filter(o=>o.status!=='تم التسليم' && o.status!=='جاهز للتسليم' && !o.hold && !shown.has(o.id));
     const buckets = {};
     active.forEach(o=>{
       const days = daysUntil(o.dateDelivery);
@@ -54,7 +57,7 @@
     if(!box) return;
     const groups = buildWorkplan();
     if(!groups.length){
-      box.innerHTML = `<div class="empty-msg">مفيش طلبات جارية دلوقتي 🎉</div>`;
+      box.innerHTML = `<div class="empty-msg">مفيش طلبات قادمة دلوقتي 🎉</div>`;
       return;
     }
     box.innerHTML = groups.map((g, idx)=>{
@@ -93,7 +96,7 @@
     wrap.className = 'home-widget';
     wrap.innerHTML = `
       <div class="section-title">🗓️ خطة الشغل اليومي</div>
-      <div class="meta" style="margin-bottom:6px;">كل الطلبات الجارية، من أول يوم استلامها — عشان تشتغل عليها بدري وماتستناش يوم التسليم</div>
+      <div class="meta" style="margin-bottom:6px;">الطلبات اللي لسه مدخلتش دور النهاردة — لو فاضي ابدأ فيها بدري</div>
       <div id="dailyWorkplanBody"></div>
     `;
     if(focusWidget) focusWidget.insertAdjacentElement('afterend', wrap);

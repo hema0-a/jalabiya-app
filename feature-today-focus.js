@@ -67,7 +67,7 @@
     var wrap = document.createElement('div');
     wrap.id = 'widget-today-focus';
     wrap.className = 'home-widget';
-    wrap.innerHTML = '<div class="section-title">📌 مطلوب اليوم</div><div id="todayFocusBox"></div>';
+    wrap.innerHTML = '<div class="section-title">🪙 المديونيات</div><div id="todayFocusBox"></div>';
     container.insertBefore(wrap, container.firstChild); // فوق كل الودجتات التانية، أول حاجة تتشاف
   }
 
@@ -77,19 +77,14 @@
     if(!box) return;
     var d = computeTodayFocusData();
 
-    if(!d.late.length && !d.dueToday.length && !d.debts.length){
-      box.innerHTML = '<div class="empty-msg">مفيش حاجة محتاجة قرار عاجل النهاردة 🎉</div>';
+    var wrap = document.getElementById('widget-today-focus');
+    wrap.style.display = d.debts.length ? '' : 'none';
+    if(!d.debts.length){
+      box.innerHTML = '';
       return;
     }
 
     var html = '';
-
-    if(d.late.length){
-      html += '<div class="alert-banner danger" style="margin-bottom:8px;"><span class="ic">⏰</span><div><b>'+d.late.length+' طلب متأخر فعلاً</b>يستاهل تتابعه الأول قبل أي حاجة تانية.</div></div>';
-    }
-    if(d.dueToday.length){
-      html += '<div class="meta" style="margin-bottom:10px;">📅 <b>'+d.dueToday.length+'</b> طلب معاده تسليمه النهاردة بالظبط.</div>';
-    }
 
     if(d.debts.length){
       var debtTotal = d.debts.reduce(function(s,r){ return s+r.remaining; }, 0);

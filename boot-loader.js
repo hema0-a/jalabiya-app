@@ -62,7 +62,8 @@
     'feature-emergency.js',
     'feature-delays.js',
     'feature-home-planning.js',
-    'feature-home-collapse.js'
+    'feature-home-collapse.js',
+    'feature-home-workday.js'
   ];
 
   // ---------- إعادة تشغيل مستمعات DOMContentLoaded / load ----------

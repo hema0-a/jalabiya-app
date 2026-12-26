@@ -1,6 +1,6 @@
 /* feature-home-collapse.js — الكروت الإضافية مطوية، وتفتح بالضغط على العنوان. لإلغائه: شيله من boot-loader.js */
 (function(){
-  var IDS = ['widget-daily-workplan','widget-production','widget-planning','widget-hold','widget-ready'];
+  var IDS = ['widget-today-focus','widget-daily-workplan','widget-production','widget-planning','widget-hold','widget-ready'];
   var KEY = 'jalabiya_open_cards';
   function opened(){ try{ return JSON.parse(localStorage.getItem(KEY))||[]; }catch(e){ return []; } }
 
