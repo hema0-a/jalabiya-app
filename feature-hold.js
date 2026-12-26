@@ -62,7 +62,17 @@
   }
   function btn(fn, id, label){ return '<button class="btn sm outline" onclick="'+fn+'(\''+id+'\')">'+label+'</button> '; }
 
+  // الطلب اللي خلص (جاهز أو اتسلم) ماعادش موقوف
+  function releaseFinished(){
+    var changed = false;
+    db.orders.forEach(function(o){
+      if(o.hold && (o.status==='جاهز للتسليم' || o.status==='تم التسليم')){ delete o.hold; o.updatedAt = Date.now(); changed = true; }
+    });
+    if(changed) saveDB();
+  }
+
   function render(){
+    releaseFinished();
     var held = db.orders.filter(function(o){ return o.hold && o.status!=='تم التسليم'; });
     card('widget-hold', '⏸️ طلبات موقوفة', held.map(function(o){
       var days = Math.round((new Date(todayStr())-new Date(o.hold.since))/86400000);
