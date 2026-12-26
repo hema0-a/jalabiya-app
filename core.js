@@ -3220,7 +3220,7 @@ function sendReminder(orderId){
   if(phone.startsWith('0')) phone = '2'+phone;
   const msg =
 `تذكير من ${db.workshopName||'ورشة تفصيل الجلابيب'} 🧵
-حضرتك، جلابيتك (${orderTypeLabel(o)}) هتكون جاهزة يوم ${fmtDate(o.dateDelivery)} إن شاء الله.
+حضرتك، جلابيتك (${orderTypeLabel(o)}) هتكون جاهزة يوم ${fmtDate(o.dateDelivery)} إن شاء الله${firstBatchNote(o)}.
 المتبقي: ${orderRemaining(o).toLocaleString('ar-EG')} ج.م
 في انتظار حضرتك 🙏`;
   openWhatsAppChat(phone, msg);
@@ -3352,7 +3352,7 @@ function buildReceiptBodyHtml(orderId, opts){
           <tr><td class="lbl">${escapeHtml(L.clientLabel)}</td><td class="val">${escapeHtml(c?c.name:'-')}</td></tr>
           <tr><td class="lbl">${escapeHtml(L.phoneLabel)}</td><td class="val">${escapeHtml(c?c.phone||'-':'-')}</td></tr>
           <tr><td class="lbl">${escapeHtml(L.receivedLabel)}</td><td class="val">${fmtDate(o.dateReceived)}</td></tr>
-          <tr><td class="lbl">${escapeHtml(L.deliveryLabel)}</td><td class="val">${fmtDate(o.dateDelivery)}</td></tr>
+          <tr><td class="lbl">${escapeHtml(L.deliveryLabel)}</td><td class="val">${fmtDate(o.dateDelivery)}${firstBatchNote(o)}</td></tr>
         </table>
         <table class="items-table">
           <tr><th>${escapeHtml(L.colType)}</th><th>${escapeHtml(L.colQty)}</th><th>${escapeHtml(L.colUnitPrice)}</th><th>${escapeHtml(L.colTotal)}</th></tr>
@@ -3757,7 +3757,7 @@ function printOrderLabel(orderId){
         <h1>🧵 ${escapeHtml(c?c.name:'عميل')}</h1>
         <div class="row"><span>النوع</span><b>${escapeHtml(orderTypeLabel(o))}</b></div>
         <div class="row"><span>الاستلام</span><b>${fmtDate(o.dateReceived)}</b></div>
-        <div class="row"><span>التسليم</span><b>${fmtDate(o.dateDelivery)}</b></div>
+        <div class="row"><span>التسليم</span><b>${fmtDate(o.dateDelivery)}${firstBatchNote(o)}</b></div>
         <div class="code">#${shortId}</div>
       </div>
     </body></html>
@@ -6227,16 +6227,19 @@ function saveDebtThreshold(){
 // بنفس منطق اقتراح الموعد عند إنشاء الطلب، لكن بناءً على الطاقة الاستيعابية
 // الحالية (بعد التعديل) — مرتبة حسب أسبقية الاستلام (الأقدم يتحسب أولاً)
 function recalculateAllDeliveryDates(){
-  const capacity = normalCapacity();
   const safety = safetyWorkDays();
   const afterHours = new Date().getHours() >= Number(db.workEndHour ?? 18);
-  let cum = 0;
-  db.orders
-    .filter(o=>orderWorkValue(o)>0)
-    .sort((a,b)=>(a.dateReceived||'').localeCompare(b.dateReceived||'') || String(a.id).localeCompare(String(b.id)))
+  const open = db.orders.filter(o=>orderWorkValue(o)>0);
+  const hasBatch = o=>orderParts(o).length>1;
+  // طلبات الدفعات مواعيدها متفق عليها: بتتحسب في الحِمل ومش بتتغير
+  let cum = open.filter(hasBatch).reduce((s,o)=>s+orderWorkValue(o),0);
+  open.filter(o=>!hasBatch(o))
+    // المستعجل الأول، وبعده بترتيب الاستلام
+    .sort((a,b)=>(b.urgent?1:0)-(a.urgent?1:0) || (a.dateReceived||'').localeCompare(b.dateReceived||'') || String(a.id).localeCompare(String(b.id)))
     .forEach(o=>{
       cum += orderWorkValue(o);
-      let days = Math.max(1, Math.ceil(cum/capacity)) + safety;
+      const capacity = o.urgent ? (Number(db.dailyCapacity)||500) : normalCapacity();
+      let days = Math.max(1, Math.ceil(cum/capacity)) + (o.urgent ? 0 : safety);
       if(!afterHours && !isDayOff(new Date())) days--; // النهاردة يوم شغل محسوب
       const next = days>0 ? addWorkDaysAfter(todayStr(), days) : todayStr();
       if(next===o.dateDelivery) return;
