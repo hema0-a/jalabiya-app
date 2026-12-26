@@ -36,9 +36,9 @@
 
   function computeTodayFocusData(){
     var today = todayStr();
-    var late = db.orders.filter(isOverdue);
+    var late = db.orders.filter(function(o){ return isOverdue(o) && o.status!=='جاهز للتسليم'; });
     var dueToday = db.orders.filter(function(o){
-      return o.status!=='تم التسليم' && o.dateDelivery===today;
+      return o.status!=='تم التسليم' && o.status!=='جاهز للتسليم' && !o.hold && o.dateDelivery===today;
     });
     var debtMap = {};
     db.orders.forEach(function(o){
@@ -77,7 +77,7 @@
     if(!box) return;
     var d = computeTodayFocusData();
 
-    if(!d.late.length && !d.dueToday.length && !d.debts.length && !d.readyToNotify.length){
+    if(!d.late.length && !d.dueToday.length && !d.debts.length){
       box.innerHTML = '<div class="empty-msg">مفيش حاجة محتاجة قرار عاجل النهاردة 🎉</div>';
       return;
     }
@@ -105,11 +105,6 @@
       if(d.debts.length>5){
         html += '<div class="meta">و'+(d.debts.length-5)+' عميل تاني... التفاصيل الكاملة من شاشة "المالية"</div>';
       }
-    }
-
-    if(d.readyToNotify.length){
-      html += '<div class="meta" style="margin:10px 0 6px;">📲 <b>'+d.readyToNotify.length+'</b> طلب جاهز للتسليم لسه ما اتبعتش إشعار بيه النهاردة.</div>'
-        + '<button class="btn sm accent" onclick="sendAllReadyPickupReminders()">📲 إرسال إشعار الجاهزية للكل</button>';
     }
 
     box.innerHTML = html;

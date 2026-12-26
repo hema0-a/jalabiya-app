@@ -111,7 +111,7 @@
     
     window.isOverdue = function(o) {
       try {
-        if (!o || !o.dateDelivery) return false;
+        if (!o || !o.dateDelivery || o.hold) return false;
         if (o.status === 'تم التسليم') return false;
         
         var diff = daysDiff(o.dateDelivery, getToday());

@@ -1246,7 +1246,7 @@ function itemsBreakdownLines(o){
   }
   return [`- ${orderTypeLabel(o)}: ${(Number(o.fee)||0).toLocaleString('ar-EG')} ج.م`];
 }
-function isOverdue(o){ return o.status!=='تم التسليم' && o.dateDelivery && o.dateDelivery < todayStr(); }
+function isOverdue(o){ return !o.hold && o.status!=='تم التسليم' && o.dateDelivery && o.dateDelivery < todayStr(); }
 function customerById(id){ return db.customers.find(c=>c.id===id); }
 
 // عدد طلبات العميل الفعلي (مش مخزّن على العميل نفسه — بيتحسب من سجل الطلبات في كل مرة)
@@ -1491,7 +1491,7 @@ function applyManualQueueOrder(naturalQueue){
 // يحسب دور الشغل النهاردة (نفس المنطق يُستخدم في العرض وفي إعادة الترتيب وتسجيل الإنجاز)
 function computeTodayQueue(){
   const today = todayStr();
-  const active = db.orders.filter(o=>o.status!=='تم التسليم');
+  const active = db.orders.filter(o=>o.status!=='تم التسليم' && o.status!=='جاهز للتسليم' && !o.hold);
 
   const mustFinish = active.filter(o=> nextDueDate(o) && (nextDueDate(o)<=today))
     .sort((a,b)=>(nextDueDate(a)||'').localeCompare(nextDueDate(b)||''));
@@ -2277,6 +2277,7 @@ function renderOrders(){
       <div class="btn-row">
         <button class="btn sm secondary" onclick="openOrderModal('${o.id}')">✏️ تعديل</button>
         <button class="btn sm outline" onclick="openPaymentModal('${o.id}')">💵 تسجيل دفعة</button>
+        ${o.status!=='تم التسليم' && o.status!=='جاهز للتسليم' ? (o.hold ? `<button class="btn sm outline" onclick="openResumeModal('${o.id}')">▶️ استئناف (موقوف)</button>` : `<button class="btn sm outline" onclick="openHoldModal('${o.id}')">⏸️ إيقاف</button>`) : ''}
         ${o.status!=='تم التسليم' ? (o.workStartedAt
           ? `<button class="btn sm accent" onclick="stopOrderWork('${o.id}')">⏹️ إنهاء الشغل</button>`
           : `<button class="btn sm outline" onclick="startOrderWork('${o.id}')">▶️ بدء الشغل</button>`) : ''}
@@ -2654,7 +2655,7 @@ function renderOrderCustomerMeasurements(){
 // حساب قيمة الشغل المتبقي (غير المسلَّم) بالجنيه، باستثناء الطلب الجاري تعديله
 // الشغل المتبقي في الطلب: صفر للمسلَّم والجاهز، وبنسبة القطع الباقية لو اتسلّم جزء
 function orderWorkValue(o){
-  if(o.status==='تم التسليم' || o.status==='جاهز للتسليم') return 0;
+  if(o.hold || o.status==='تم التسليم' || o.status==='جاهز للتسليم') return 0;
   const total = (o.items||[]).reduce((s,i)=>s+(Number(i.qty)||0),0);
   const done = (o.deliveries||[]).reduce((s,d)=>s+(d.items||[]).reduce((t,i)=>t+(Number(i.qty)||0),0),0);
   return orderTotal(o) * (total ? Math.max(0,total-done)/total : 1);
