@@ -65,7 +65,8 @@
     'feature-home-collapse.js',
     'feature-home-workday.js',
     'feature-order-form-tidy.js',
-    'feature-customers-tidy.js'
+    'feature-customers-tidy.js',
+    'feature-pages-tidy.js'
   ];
 
   // ---------- إعادة تشغيل مستمعات DOMContentLoaded / load ----------
