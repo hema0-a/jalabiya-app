@@ -7,6 +7,27 @@
     return val('f_extra')>0 || val('f_materialCost')>0 || val('f_taxPercent')>0 || (!!type && type.value!=='none');
   }
 
+  // سطر الخصم أو الضريبة يختفي لو قيمته صفر
+  function hideZeroRows(){
+    ['sumDiscount','sumTax'].forEach(function(id){
+      var e = document.getElementById(id);
+      if(e) e.parentElement.style.display = /[1-9١-٩]/.test(e.textContent) ? '' : 'none';
+    });
+  }
+
+  function extras(more){
+    // طلب جديد: الحالة دايماً «قيد العمل» فبتتطوي. في التعديل بتفضل ظاهرة
+    var status = document.getElementById('f_status');
+    if(status && !currentEditingOrderId) more.appendChild(status.closest('.field'));
+    var totals = document.getElementById('orderTotalsBox');
+    if(totals){
+      hideZeroRows();
+      new MutationObserver(hideZeroRows).observe(totals, {subtree:true, childList:true, characterData:true});
+    }
+    var save = document.querySelector('#modalBox button[onclick^="saveOrder("]');
+    if(save) save.style.cssText += ';position:sticky;bottom:0;z-index:5;box-shadow:0 -6px 14px rgba(0,0,0,.12);';
+  }
+
   function tidy(){
     var box = document.getElementById('modalBox');
     var extra = document.getElementById('f_extra');
@@ -36,6 +57,7 @@
       return has;
     }
     more.open = mark();
+    extras(more);
     // خانة «مسند للعامل» بتتضاف متأخر جنب تكلفة الخامة: نطلّعها بره الجزء المطوي
     setTimeout(function(){
       var worker = document.getElementById('f_assignedWorker');
