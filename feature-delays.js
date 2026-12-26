@@ -9,7 +9,7 @@
     for(i=1;i<=56;i++){ d = new Date(); d.setDate(d.getDate()-i); if(!isDayOff(d)) days++; }
     var from = new Date(); from.setDate(from.getDate()-56); from = localYMD(from);
     var done = db.orders.filter(function(o){ return o.status==='تم التسليم' && o.deliveredDate>=from && o.deliveredDate<todayStr(); });
-    var sum = done.reduce(function(s,o){ return s+orderTotal(o); },0);
+    var sum = done.reduce(function(s,o){ return s+orderWeightedTotal(o); },0);
     return {count:done.length, value: days ? sum/days : 0};
   }
 
@@ -106,6 +106,7 @@
     cap += '<div class="field" style="margin-top:6px;"><label>حصة محجوزة للمستعجل (%)</label><input type="number" min="0" max="50" value="'+urgentReservePct()+'" onchange="saveUrgentReserve(this.value)"></div>';
     cap += '<button class="btn sm secondary" onclick="openBatchModal()">📦 تسليم على دفعات</button>';
     cap += ' <button class="btn sm outline" onclick="openEmergencyModal()">🚨 ظرف طارئ</button>';
+    cap += ' <button class="btn sm outline" onclick="openTypeWeightsModal()">⚖️ وزن الأنواع</button>';
     var urgent = list.filter(function(r){ return r.risk || r.tight; });
     w.innerHTML = '<div class="section-title">⏰ متابعة التأخير</div>' + cap
       + (urgent.length ? urgent.slice(0,15).map(row).join('') : '<div class="meta">✅ مفيش طلبات مهددة بالتأخير.</div>');

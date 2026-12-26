@@ -2653,12 +2653,42 @@ function renderOrderCustomerMeasurements(){
 }
 
 // حساب قيمة الشغل المتبقي (غير المسلَّم) بالجنيه، باستثناء الطلب الجاري تعديله
+// وزن الشغل: نوع بياخد وقت أكتر من سعره يتحسب في السعة بأكتر من سعره
+function typeWeight(name){
+  return Number((db.typeWeights||{})[name]) || 1;
+}
+function orderWeightedTotal(o){
+  let plain = 0, weighted = 0;
+  (o.items||[]).forEach(i=>{
+    const v = (Number(i.qty)||1) * (Number(i.unitPrice)||0);
+    plain += v; weighted += v*typeWeight(i.type);
+  });
+  return orderTotal(o) * (plain ? weighted/plain : 1);
+}
+// قيمة الشغل للطلب المكتوب في النموذج
+function formWorkValue(){
+  let value = Number((document.getElementById('f_extra')||{}).value)||0;
+  document.querySelectorAll('#itemsContainer .item-row').forEach(row=>{
+    const sel = row.querySelector('.it-type');
+    const known = db.garmentTypes.find(g=>sel && g.id===sel.value);
+    const name = known ? known.name : ((row.querySelector('.it-custom')||{}).value||'').trim();
+    value += Math.max(1, Number(row.querySelector('.it-qty').value)||1) * (Number(row.querySelector('.it-price').value)||0) * typeWeight(name);
+  });
+  return value;
+}
+// الجزء اللي لسه متسلمش من الطلب
+function remainingFraction(o){
+  if(!o) return 1;
+  const q = orderQtyInfo(o);
+  return q.total && q.left ? q.left/q.total : 1;
+}
+
 // الشغل المتبقي في الطلب: صفر للمسلَّم والجاهز، وبنسبة القطع الباقية لو اتسلّم جزء
 function orderWorkValue(o){
   if(o.hold || o.status==='تم التسليم' || o.status==='جاهز للتسليم') return 0;
   const total = (o.items||[]).reduce((s,i)=>s+(Number(i.qty)||0),0);
   const done = (o.deliveries||[]).reduce((s,d)=>s+(d.items||[]).reduce((t,i)=>t+(Number(i.qty)||0),0),0);
-  return orderTotal(o) * (total ? Math.max(0,total-done)/total : 1);
+  return orderWeightedTotal(o) * (total ? Math.max(0,total-done)/total : 1);
 }
 
 // خطة السعة التراكمية — المصدر الوحيد لكل حسابات المواعيد
@@ -2812,9 +2842,8 @@ function autoSuggestDate(force){
   });
   const extra = Number(document.getElementById('f_extra').value)||0;
   const editing = db.orders.find(o=>o.id===currentEditingOrderId);
-  const ratio = editing && orderTotal(editing)>0 && orderWorkValue(editing)>0 ? orderWorkValue(editing)/orderTotal(editing) : 1;
-  const urgent = !!(document.getElementById('f_urgent')||{}).checked;
-  const plan = capacityPlan({excludeId:currentEditingOrderId, size:(itemsSum+extra)*ratio, capacity: urgent ? undefined : normalCapacity()});
+    const urgent = !!(document.getElementById('f_urgent')||{}).checked;
+  const plan = capacityPlan({excludeId:currentEditingOrderId, size:formWorkValue()*remainingFraction(editing), capacity: urgent ? undefined : normalCapacity()});
   if(!plan.earliest){ if(force) toast('مفيش موعد متاح بالطاقة الحالية — راجع السعة اليومية'); return; }
   const suggestedStr = urgent ? plan.earliest : addWorkDaysAfter(plan.earliest, safetyWorkDays());
   document.getElementById('f_dateDelivery').value = suggestedStr;
@@ -2828,13 +2857,7 @@ function checkDeliveryImpact(){
   const box = document.getElementById('f_impactWarn');
   const date = document.getElementById('f_dateDelivery').value;
   if(!box) return;
-  let value = 0;
-  document.querySelectorAll('#itemsContainer .item-row').forEach(row=>{
-    value += Math.max(1, Number(row.querySelector('.it-qty').value)||1) * (Number(row.querySelector('.it-price').value)||0);
-  });
-  value += Number(document.getElementById('f_extra').value)||0;
-  const editing = db.orders.find(o=>o.id===currentEditingOrderId);
-  if(editing && orderTotal(editing)>0) value *= orderWorkValue(editing)/orderTotal(editing);
+  const value = formWorkValue()*remainingFraction(db.orders.find(o=>o.id===currentEditingOrderId));
   const hit = date && value>0 ? ordersDelayedBy(value, date, currentEditingOrderId) : [];
   box.textContent = hit.length ? '⚠️ قبول الطلب بالموعد ده هيأخر '+hit.length.toLocaleString('ar-EG')+' طلب: '
     + hit.slice(0,3).map(o=>(customerById(o.customerId)||{}).name||'عميل').join('، ') : '';
@@ -5207,7 +5230,7 @@ function renderAdvancedAnalytics(){
 
   // 6) نسبة استخدام الطاقة — قيمة الطلبات المُستلمة آخر 7 أيام مقابل الطاقة الأسبوعية
   const sevenDaysAgo = localYMD(new Date(Date.now()-6*86400000));
-  const receivedLast7Value = db.orders.filter(o=>o.dateReceived && o.dateReceived>=sevenDaysAgo && o.dateReceived<=todayS).reduce((s,o)=>s+orderTotal(o),0);
+  const receivedLast7Value = db.orders.filter(o=>o.dateReceived && o.dateReceived>=sevenDaysAgo && o.dateReceived<=todayS).reduce((s,o)=>s+orderWeightedTotal(o),0);
   const pastCapacity = capacity*workDaysInWeek(-6);
   const utilizationPct = pastCapacity ? Math.round((receivedLast7Value/pastCapacity)*100) : 0;
 
@@ -5295,7 +5318,7 @@ function shareAnalyticsSummary(){
   const capacity = Number(db.dailyCapacity)||500;
   const sevenDaysAgo = localYMD(new Date(Date.now()-6*86400000));
   const todayS = todayStr();
-  const receivedLast7Value = db.orders.filter(o=>o.dateReceived && o.dateReceived>=sevenDaysAgo && o.dateReceived<=todayS).reduce((s,o)=>s+orderTotal(o),0);
+  const receivedLast7Value = db.orders.filter(o=>o.dateReceived && o.dateReceived>=sevenDaysAgo && o.dateReceived<=todayS).reduce((s,o)=>s+orderWeightedTotal(o),0);
   const pastCapacity = capacity*workDaysInWeek(-6);
   const utilizationPct = pastCapacity ? Math.round((receivedLast7Value/pastCapacity)*100) : 0;
 

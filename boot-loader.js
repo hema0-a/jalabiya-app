@@ -66,7 +66,8 @@
     'feature-home-workday.js',
     'feature-order-form-tidy.js',
     'feature-customers-tidy.js',
-    'feature-pages-tidy.js'
+    'feature-pages-tidy.js',
+    'feature-type-weights.js'
   ];
 
   // ---------- إعادة تشغيل مستمعات DOMContentLoaded / load ----------
