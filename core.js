@@ -1493,14 +1493,14 @@ function computeTodayQueue(){
   const today = todayStr();
   const active = db.orders.filter(o=>o.status!=='تم التسليم');
 
-  const mustFinish = active.filter(o=> o.dateDelivery && (o.dateDelivery<=today))
-    .sort((a,b)=>(a.dateDelivery||'').localeCompare(b.dateDelivery||''));
+  const mustFinish = active.filter(o=> nextDueDate(o) && (nextDueDate(o)<=today))
+    .sort((a,b)=>(nextDueDate(a)||'').localeCompare(nextDueDate(b)||''));
 
   const startToday = active.filter(o=>{
-    if(!o.dateDelivery || o.dateDelivery<=today) return false;
-    const diff = Math.round((new Date(o.dateDelivery)-new Date(today))/86400000);
+    if(!nextDueDate(o) || nextDueDate(o)<=today) return false;
+    const diff = Math.round((new Date(nextDueDate(o))-new Date(today))/86400000);
     return diff>=1 && diff<=2;
-  }).sort((a,b)=>(a.dateDelivery||'').localeCompare(b.dateDelivery||''));
+  }).sort((a,b)=>(nextDueDate(a)||'').localeCompare(nextDueDate(b)||''));
 
   const mustFinishIds = new Set(mustFinish.map(o=>o.id));
   const queue = applyManualQueueOrder(mustFinish.concat(startToday));
@@ -1582,7 +1582,7 @@ function renderTodayPlan(){
 
   // مقارنة حجم شغل "لازم يخلص النهاردة" بالطاقة اليومية المحددة في الإعدادات
   const capacity = Number(db.dailyCapacity)||500;
-  const valueMustFinish = mustFinish.reduce((s,o)=>s+orderWorkValue(o), 0);
+  const valueMustFinish = mustFinish.reduce((s,o)=>s+nextDueValue(o), 0);
   const overCapacity = valueMustFinish > capacity;
 
   let html = '';
@@ -1600,7 +1600,7 @@ function renderTodayPlan(){
   // تقدير وقت الانتهاء التقريبي لكل عنصر بناءً على القيمة التراكمية مقابل الطاقة اليومية وساعات العمل
   let cumValue = 0;
   const estimates = queue.map(o=>{
-    cumValue += orderWorkValue(o);
+    cumValue += nextDueValue(o);
     return formatEstimatedTime(cumValue/capacity);
   });
 
@@ -1614,7 +1614,7 @@ function renderTodayPlan(){
         <h3 class="name-row"><span style="display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:${accent};color:#fff;font-size:12.5px;font-weight:900;margin-left:6px;flex-shrink:0;">${position}</span>${avatarChip(c?c.name:'؟')}${c?escapeHtml(c.name):'عميل محذوف'} - ${escapeHtml(orderTypeLabel(o))}</h3>
         ${statusBadge(o)}
       </div>
-      <div class="meta">📅 التسليم: ${fmtDate(o.dateDelivery)} — 🧵 ${pieces} قطعة — 🕐 المتوقع الانتهاء حوالي ${estTime}</div>
+      <div class="meta">📅 التسليم: ${fmtDate(o.dateDelivery)}${firstBatchNote(o)} — 🧵 ${pieces} قطعة — 🕐 المتوقع الانتهاء حوالي ${estTime}</div>
       <div class="btn-row" style="margin-top:8px;">
         <button class="btn sm accent" onclick="markOrderDelivered('${o.id}')">✅ تم الإنجاز</button>
         <button class="btn sm outline" ${isFirst?'disabled style="opacity:0.4;"':''} onclick="moveQueueItem('${o.id}', -1)">🔼</button>
@@ -2270,7 +2270,7 @@ function renderOrders(){
         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end;">${daysLeftChip(o)}${statusBadge(o)}</div>
       </div>
       <div class="meta">👗 النوع: ${escapeHtml(orderTypeLabel(o))}</div>
-      <div class="meta">📅 الاستلام: ${fmtDate(o.dateReceived)} | التسليم: ${fmtDate(o.dateDelivery)}</div>
+      <div class="meta">📅 الاستلام: ${fmtDate(o.dateReceived)} | التسليم: ${fmtDate(o.dateDelivery)}${firstBatchNote(o)}</div>
       <div class="meta">💰 الإجمالي: ${orderTotal(o).toLocaleString('ar-EG')} ج.م | المدفوع: ${(Number(o.paid)||0).toLocaleString('ar-EG')} | المتبقي: <b style="color:${orderRemaining(o)>0?'var(--danger)':'var(--ok)'}">${orderRemaining(o).toLocaleString('ar-EG')}</b>${discountHangtag(o)}</div>
       <div class="meta">⏱️ وقت الشغل الفعلي: ${o.workStartedAt ? `<b style="color:var(--accent);">جاري التسجيل الآن...</b>` : (o.actualMinutes?formatMinutesLabel(o.actualMinutes):'لم يبدأ بعد')}</div>
       ${o.updatedAt?`<div class="meta" style="opacity:.65;font-size:12px;">🕒 آخر تعديل: ${fmtActivityTime(o.updatedAt)}</div>`:''}
@@ -2677,6 +2677,22 @@ function orderParts(o){
   const parts = [{o, date:b.date, value:v, first:true}];
   if(value-v>0.001) parts.push({o, date:o.dateDelivery, value:value-v});
   return parts;
+}
+
+// أقرب موعد مطلوب في الطلب: الدفعة الأولى لو لسه متسلمتش، وإلا موعد التسليم
+function nextDueDate(o){
+  const p = orderParts(o)[0];
+  return p ? p.date : o.dateDelivery;
+}
+function nextDueValue(o){
+  const p = orderParts(o)[0];
+  return p ? p.value : 0;
+}
+function firstBatchNote(o){
+  const p = orderParts(o)[0];
+  if(!p || !p.first) return '';
+  const qty = Math.min(orderQtyInfo(o).left, o.firstBatch.qty-orderQtyInfo(o).done);
+  return ` — 📦 دفعة أولى: ${qty.toLocaleString('ar-EG')} قطعة يوم ${fmtDate(p.date)}`;
 }
 
 // حصة محجوزة للمستعجل: المواعيد العادية بتتحسب على الباقي بس

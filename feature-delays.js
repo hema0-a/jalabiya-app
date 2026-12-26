@@ -105,6 +105,7 @@
     }
     cap += '<div class="field" style="margin-top:6px;"><label>حصة محجوزة للمستعجل (%)</label><input type="number" min="0" max="50" value="'+urgentReservePct()+'" onchange="saveUrgentReserve(this.value)"></div>';
     cap += '<button class="btn sm secondary" onclick="openBatchModal()">📦 تسليم على دفعات</button>';
+    cap += ' <button class="btn sm outline" onclick="openEmergencyModal()">🚨 ظرف طارئ</button>';
     var urgent = list.filter(function(r){ return r.risk || r.tight; });
     w.innerHTML = '<div class="section-title">⏰ متابعة التأخير</div>' + cap
       + (urgent.length ? urgent.slice(0,15).map(row).join('') : '<div class="meta">✅ مفيش طلبات مهددة بالتأخير.</div>');

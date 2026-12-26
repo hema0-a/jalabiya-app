@@ -58,6 +58,7 @@
     'feature-reschedule.js',
     'feature-season.js',
     'feature-winback.js',
+    'feature-emergency.js',
     'feature-delays.js',
     'feature-home-planning.js'
   ];
