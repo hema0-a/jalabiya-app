@@ -25,6 +25,7 @@
       + list('🧵 خلص وجاهز ('+n(ready.length)+')', ready.map(line))
       + list('✅ اتسلّم ('+n(delivered.length)+')', delivered.map(line))
       + list('⏰ كان مطلوب ولسه ('+n(missed.length)+')', missed.slice(0,10).map(function(o){ return who(o)+' — '+fmtDate(nextDueDate(o)); }))
+      + list('🤝 المفروض يدفع', (typeof duePromises==='function' ? duePromises() : []).map(function(x){ return x.c.name+': '+n(x.debt)+' ج.م'; }))
       + list('🌅 ابدأ بكرة بـ', open.slice(0,3).map(line))
       + (days===null || days>=7 ? '<div class="alert-banner danger" style="margin-top:12px;"><span class="ic">💾</span><div>'+(days===null ? 'لسه ما أخدتش نسخة احتياطية.' : 'آخر نسخة احتياطية من '+n(days)+' يوم.')+'</div></div>' : ''));
   };

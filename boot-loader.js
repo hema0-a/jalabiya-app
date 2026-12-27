@@ -70,7 +70,8 @@
     'feature-type-weights.js',
     'feature-quick-order.js',
     'feature-day-close.js',
-    'feature-old-debt.js'
+    'feature-old-debt.js',
+    'feature-pay-promise.js'
   ];
 
   // ---------- إعادة تشغيل مستمعات DOMContentLoaded / load ----------
