@@ -118,6 +118,7 @@
     openWhatsAppChat(phone, (db.workshopName||'ورشة تفصيل الجلابيب')+' 🧵\n'
       + 'أهلاً '+c.name+'، طلبك ('+orderTypeLabel(o)+') جاهز للاستلام ✅'
       + (left ? '\nالمتبقي: '+n(left)+' ج.م' : '')
+      + (typeof oldDebtNote==='function' ? oldDebtNote(o) : '')
       + '\nفي انتظارك في أقرب وقت يناسبك 🙏');
     o.readyNotifiedAt = todayStr(); o.updatedAt = Date.now(); saveDB(); renderHome();
   };

@@ -3246,7 +3246,7 @@ function sendReminder(orderId){
   const msg =
 `تذكير من ${db.workshopName||'ورشة تفصيل الجلابيب'} 🧵
 حضرتك، جلابيتك (${orderTypeLabel(o)}) هتكون جاهزة يوم ${fmtDate(o.dateDelivery)} إن شاء الله${firstBatchNote(o)}.
-المتبقي: ${orderRemaining(o).toLocaleString('ar-EG')} ج.م
+المتبقي: ${orderRemaining(o).toLocaleString('ar-EG')} ج.م${typeof oldDebtNote==='function'?oldDebtNote(o):''}
 في انتظار حضرتك 🙏`;
   openWhatsAppChat(phone, msg);
 }
@@ -3399,6 +3399,7 @@ function buildReceiptBodyHtml(orderId, opts){
             <tr class="total-row"><td class="lbl">${escapeHtml(L.totalLabel)}</td><td class="val">${Math.round(total).toLocaleString('ar-EG')} ج.م</td></tr>
             <tr><td class="lbl">${escapeHtml(L.paidLabel)}</td><td class="val">${o.paid||0} ج.م</td></tr>
             <tr><td class="lbl">${escapeHtml(L.remainingLabel)}</td><td class="val ${remaining>0?'remaining-due':'remaining-ok'}">${Math.round(remaining).toLocaleString('ar-EG')} ج.م</td></tr>
+            ${typeof oldDebtRows==='function'?oldDebtRows(o):''}
           </table>
         </div>
       </div>

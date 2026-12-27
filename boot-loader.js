@@ -69,7 +69,8 @@
     'feature-pages-tidy.js',
     'feature-type-weights.js',
     'feature-quick-order.js',
-    'feature-day-close.js'
+    'feature-day-close.js',
+    'feature-old-debt.js'
   ];
 
   // ---------- إعادة تشغيل مستمعات DOMContentLoaded / load ----------
