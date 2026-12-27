@@ -72,7 +72,8 @@
     'feature-day-close.js',
     'feature-old-debt.js',
     'feature-pay-promise.js',
-    'feature-home-simple.js'
+    'feature-home-simple.js',
+    'feature-ready-queue.js'
   ];
 
   // ---------- إعادة تشغيل مستمعات DOMContentLoaded / load ----------
