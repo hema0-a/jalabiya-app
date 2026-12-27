@@ -122,6 +122,25 @@
     o.readyNotifiedAt = todayStr(); o.updatedAt = Date.now(); saveDB(); renderHome();
   };
 
+  // ---------- خلصت الخياطة: جاهز + إشعار ----------
+  window.finishToReady = function(id){
+    var o = find(id); if(!o || o.status==='جاهز للتسليم' || o.status==='تم التسليم') return;
+    var before = {status:o.status, readyNotifiedAt:o.readyNotifiedAt, workStartedAt:o.workStartedAt, actualMinutes:o.actualMinutes};
+    var queue = (db.queueManualOrder||[]).slice();
+    finalizeWorkTimeIfRunning(o);
+    o.status = 'جاهز للتسليم'; o.updatedAt = Date.now();
+    db.queueManualOrder = queue.filter(function(x){ return x!==id; });
+    logActivity('🧵 طلب '+name(o)+' بقى جاهز للتسليم');
+    setUndo('تحويل الطلب لجاهز', function(){
+      Object.assign(o, before); o.updatedAt = Date.now();
+      db.queueManualOrder = queue;
+      saveDB(); renderAll();
+    });
+    saveDB(); renderAll(); toast('بقى جاهز للتسليم ✅');
+    var c = customerById(o.customerId);
+    if(c && c.phone) window.readyRemind(id);
+  };
+
   // ---------- استلم ودفع الباقي بضغطة واحدة ----------
   window.payAndDeliver = async function(id){
     var o = find(id); if(!o || o.status==='تم التسليم') return;

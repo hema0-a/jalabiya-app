@@ -1616,7 +1616,8 @@ function renderTodayPlan(){
       </div>
       <div class="meta">📅 التسليم: ${fmtDate(o.dateDelivery)}${firstBatchNote(o)} — 🧵 ${pieces} قطعة — 🕐 المتوقع الانتهاء حوالي ${estTime}</div>
       <div class="btn-row" style="margin-top:8px;">
-        <button class="btn sm accent" onclick="markOrderDelivered('${o.id}')">✅ تم الإنجاز</button>
+        <button class="btn sm accent" onclick="finishToReady('${o.id}')">🧵 خلصت ← جاهز + إشعار</button>
+        <button class="btn sm outline" onclick="markOrderDelivered('${o.id}')">✅ خلصت واتسلّم</button>
         <button class="btn sm outline" ${isFirst?'disabled style="opacity:0.4;"':''} onclick="moveQueueItem('${o.id}', -1)">🔼</button>
         <button class="btn sm outline" ${isLast?'disabled style="opacity:0.4;"':''} onclick="moveQueueItem('${o.id}', 1)">🔽</button>
       </div>
@@ -1625,7 +1626,7 @@ function renderTodayPlan(){
 
   if(queue.length){
     html += `<div class="section-title" style="margin:0 0 8px;font-size:14px;">🔢 دور الشغل النهاردة (ابدأ برقم 1)</div>`;
-    html += `<p class="meta" style="margin:0 0 8px;">تقدر تغيّر ترتيب أي طلب يدوياً بالسهمين 🔼🔽 لو عندك سبب تقدّمه، وتسجّله "تم الإنجاز" مباشرة من هنا.</p>`;
+    html += `<p class="meta" style="margin:0 0 8px;">تقدر تغيّر ترتيب أي طلب يدوياً بالسهمين 🔼🔽 لو عندك سبب تقدّمه، وتسجّله "جاهز" أو "اتسلّم" مباشرة من هنا.</p>`;
     html += queue.map((o,i)=>queueLine(o, i+1, mustFinishIds.has(o.id), estimates[i], i===0, i===queue.length-1)).join('');
   } else {
     html += `<div class="empty-msg" style="padding:14px 10px;">مفيش طلبات مستعجلة النهاردة 🎉</div>`;
