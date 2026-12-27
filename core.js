@@ -1399,7 +1399,7 @@ function renderHomeAlerts(){
   const box = document.getElementById('homeAlerts');
   let html = '';
 
-  const lateCount = db.orders.filter(isOverdue).length;
+  const lateCount = db.orders.filter(o=>isOverdue(o) && o.status!=='جاهز للتسليم').length;
   if(lateCount>0){
     html += `<div class="alert-banner danger"><span class="ic">⏰</span><div><b>${lateCount} طلب متأخر عن موعد التسليم</b>تحقق من قسم "المواعيد" لمتابعتها وإبلاغ العملاء.</div></div>`;
   }

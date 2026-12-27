@@ -91,7 +91,7 @@
       .sort(function(a,b){ return (a.dateDelivery||'9999').localeCompare(b.dateDelivery||'9999'); });
     var total = ready.reduce(function(s,o){ return s+Math.max(0,orderRemaining(o)); },0);
     var waiting = ready.filter(function(o){ var c = customerById(o.customerId); return o.readyNotifiedAt!==todayStr() && c && c.phone; });
-    var title = '📦 جاهز للتسليم ('+n(ready.length)+')'+(total>0 ? ' · باقي '+n(total)+' ج.م' : '');
+    var title = '📦 الجاهز ('+n(ready.length)+')'+(total>0 ? ' · '+n(total)+' ج.م' : '');
     var html = '';
     if(ready.length){
       html = (waiting.length ? '<button class="btn sm accent" onclick="sendAllReadyPickupReminders()">📲 إشعار الجاهزية للكل ('+n(waiting.length)+')</button>' : '')

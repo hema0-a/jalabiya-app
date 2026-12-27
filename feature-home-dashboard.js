@@ -21,14 +21,14 @@
   }
 
   function nearestDelivery(){
-    const upcoming = (db.orders||[]).filter(o=>o.status!=='تم التسليم')
+    const upcoming = (db.orders||[]).filter(o=>o.status!=='تم التسليم' && o.status!=='جاهز للتسليم' && !o.hold && o.dateDelivery>=todayStr())
       .sort((a,b)=>(a.dateDelivery||'').localeCompare(b.dateDelivery||''));
     return upcoming[0] || null;
   }
 
   // بيختار أهم تنبيه واحد بس حسب أولوية: متأخر > عجز يومي كبير > التزام قرب يخلص > مفيش تنبيهات
   function topAlert(){
-    const lateCount = (db.orders||[]).filter(typeof isOverdue==='function' ? isOverdue : ()=>false).length;
+    const lateCount = (db.orders||[]).filter(o=>typeof isOverdue==='function' && isOverdue(o) && o.status!=='جاهز للتسليم').length;
     if(lateCount>0){
       return {text:`⏰ عندك ${lateCount} طلب متأخر عن التسليم`, action:()=>showPage('orders'), tone:'danger'};
     }
