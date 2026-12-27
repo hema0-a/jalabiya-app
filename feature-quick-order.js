@@ -95,6 +95,11 @@
     if(phone && !isValidEgyptPhone(phone)){ toast('رقم الهاتف غير صحيح'); return; }
     if(!items.length){ toast('اضغط على نوع التفصيل'); return; }
     if(!date || date<todayStr()){ toast('راجع موعد التسليم'); return; }
+    // نفس حساب الإجمالي اللي هيتحفظ بيه الطلب، قبل ما نضيف أي عميل
+    var feeEl = db.urgentFeeDefaultPercent;
+    var total = orderTotal({items: items.map(function(i){ return {qty:i.qty, unitPrice:i.price}; }), urgent:urgent, urgentFeePercent: urgent ? Number(feeEl)||0 : 0});
+    if(Number(paid)<0){ toast('العربون لا يمكن أن يكون رقماً سالباً'); return; }
+    if(Number(paid)>total){ toast('العربون أكبر من إجمالي الطلب ('+n(total)+' ج.م)'); return; }
     if(!c){
       c = {id:uid(), name:name, phone:phone, updatedAt:Date.now()};
       db.customers.push(c); saveDB();
