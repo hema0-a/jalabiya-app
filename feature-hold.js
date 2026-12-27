@@ -100,7 +100,8 @@
           var meta = (left ? '<b style="color:var(--danger)">باقي '+n(left)+' ج.م</b>' : '✅ مدفوع بالكامل')
             + (late>0 ? ' · فات الموعد من '+n(late)+' يوم' : '')
             + (o.readyNotifiedAt ? ' · آخر رسالة '+fmtDate(o.readyNotifiedAt) : '');
-          return row(o, meta, btn('readyRemind',o.id,'📲 تذكير')+(left ? btn('openPaymentModal',o.id,'💵 دفعة') : '')+btn('markOrderDelivered',o.id,'✅ اتسلّم'));
+          return row(o, meta, btn('readyRemind',o.id,'📲 تذكير')+(left ? btn('openPaymentModal',o.id,'💵 دفعة') : '')+btn('markOrderDelivered',o.id,'✅ اتسلّم')
+            +(left ? btn('payAndDeliver',o.id,'✅ استلم ودفع '+n(left)) : ''));
         }).join('')
         + (ready.length>8 ? '<button class="btn sm secondary" onclick="toggleReadyAll()">'+(showAll ? 'عرض أقل' : 'عرض الكل ('+n(ready.length)+')')+'</button>' : '');
     }
@@ -119,6 +120,33 @@
       + (left ? '\nالمتبقي: '+n(left)+' ج.م' : '')
       + '\nفي انتظارك في أقرب وقت يناسبك 🙏');
     o.readyNotifiedAt = todayStr(); o.updatedAt = Date.now(); saveDB(); renderHome();
+  };
+
+  // ---------- استلم ودفع الباقي بضغطة واحدة ----------
+  window.payAndDeliver = async function(id){
+    var o = find(id); if(!o || o.status==='تم التسليم') return;
+    var left = Math.max(0, orderRemaining(o));
+    if(!left) return;
+    var ok = await appConfirm(name(o)+' استلم ودفع '+n(left)+' ج.م؟', {okText:'أيوه، سجّل', danger:false});
+    if(!ok) return;
+    o = find(id); // ممكن المزامنة تكون غيّرت الطلب وإحنا مستنيين التأكيد
+    if(!o || o.status==='تم التسليم' || Math.max(0, orderRemaining(o))!==left){ toast('الطلب اتغيّر، راجعه تاني'); return; }
+    var before = {paid:o.paid, status:o.status, deliveredDate:o.deliveredDate, workStartedAt:o.workStartedAt, actualMinutes:o.actualMinutes};
+    var queue = (db.queueManualOrder||[]).slice();
+    var payment = {id:uid(), orderId:id, amount:left, date:todayStr()};
+    finalizeWorkTimeIfRunning(o);
+    o.paid = (Number(o.paid)||0) + left;
+    o.status = 'تم التسليم'; o.deliveredDate = todayStr(); o.updatedAt = Date.now();
+    db.payments.push(payment);
+    db.queueManualOrder = queue.filter(function(x){ return x!==id; });
+    logActivity('✅ تسليم ودفع '+n(left)+' ج.م من '+name(o));
+    setUndo('التسليم والدفعة', function(){
+      Object.assign(o, before); o.updatedAt = Date.now();
+      db.payments = db.payments.filter(function(p){ return p.id!==payment.id; });
+      db.queueManualOrder = queue;
+      saveDB(); renderAll();
+    });
+    saveDB(); renderAll(); toast('اتسلّم واتسجلت الدفعة ✅');
   };
 
   // ---------- تحويل عدة طلبات إلى «جاهز» ----------
