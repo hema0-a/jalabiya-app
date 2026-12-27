@@ -2389,6 +2389,7 @@ function kanbanDrop(ev, status){
 function changeOrderStatus(orderId, newStatus){
   const o = db.orders.find(x=>x.id===orderId);
   if(!o || o.status===newStatus) return;
+  if(newStatus==='جاهز للتسليم') o.readyAt = todayStr();
   if(newStatus==='تم التسليم'){
     markOrderDelivered(orderId);
     renderOrders();

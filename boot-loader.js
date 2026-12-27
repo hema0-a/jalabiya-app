@@ -68,7 +68,8 @@
     'feature-customers-tidy.js',
     'feature-pages-tidy.js',
     'feature-type-weights.js',
-    'feature-quick-order.js'
+    'feature-quick-order.js',
+    'feature-day-close.js'
   ];
 
   // ---------- إعادة تشغيل مستمعات DOMContentLoaded / load ----------

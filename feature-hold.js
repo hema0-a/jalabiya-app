@@ -128,7 +128,7 @@
     var before = {status:o.status, readyNotifiedAt:o.readyNotifiedAt, workStartedAt:o.workStartedAt, actualMinutes:o.actualMinutes};
     var queue = (db.queueManualOrder||[]).slice();
     finalizeWorkTimeIfRunning(o);
-    o.status = 'جاهز للتسليم'; o.updatedAt = Date.now();
+    o.status = 'جاهز للتسليم'; o.readyAt = todayStr(); o.updatedAt = Date.now();
     db.queueManualOrder = queue.filter(function(x){ return x!==id; });
     logActivity('🧵 طلب '+name(o)+' بقى جاهز للتسليم');
     setUndo('تحويل الطلب لجاهز', function(){
