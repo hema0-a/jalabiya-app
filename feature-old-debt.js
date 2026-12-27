@@ -68,7 +68,46 @@
     });
   }
 
+  // حد المديونية: فوقه لازم تأكيد قبل حفظ طلب جديد (صفر = من غير تأكيد)
+  function limit(){ return db.debtLimit===undefined ? 500 : Math.max(0, Number(db.debtLimit)||0); }
+  window.saveDebtLimit = function(v){
+    db.debtLimit = Math.max(0, Number(v)||0); saveDB();
+    toast(db.debtLimit ? 'اتحفظ الحد: '+n(db.debtLimit)+' ج.م' : 'اتلغى تأكيد المديونية');
+  };
+
+  function guardSave(){
+    var orig = window.saveOrder;
+    if(typeof orig!=='function') return;
+    var asking = false;
+    window.saveOrder = function(id){
+      var self = this, args = arguments;
+      var select = document.getElementById('f_customer');
+      var debt = !id && select && select.value ? window.oldDebtOf(select.value) : 0;
+      if(!limit() || debt<=limit()) return orig.apply(self, args);
+      if(asking) return;
+      asking = true;
+      var c = customerById(select.value);
+      return appConfirm((c?c.name:'العميل')+' عليه مديونية '+n(debt)+' ج.م، أكبر من الحد '+n(limit())+'. يفضّل تحصّل جزء منها أو تاخد عربون. تحفظ الطلب برضه؟',
+          {okText:'أيوه، احفظ', danger:false})
+        .then(function(ok){ asking = false; if(ok) return orig.apply(self, args); },
+              function(err){ asking = false; throw err; });
+    };
+  }
+
+  function limitField(){
+    var debts = document.getElementById('debtsList');
+    if(!debts || document.getElementById('debtLimitField')) return;
+    debts.insertAdjacentHTML('afterend', '<div id="debtLimitField" class="field" style="margin-top:8px;"><label>حد المديونية: أطلب تأكيد قبل طلب جديد لو أكبر من (ج.م، صفر = إلغاء)</label>'
+      + '<input type="number" min="0" inputmode="numeric" value="'+limit()+'" onchange="saveDebtLimit(this.value)"></div>');
+    var field = document.getElementById('debtLimitField');
+    var title = Array.prototype.find.call(document.querySelectorAll('#page-finance .section-title'), function(t){ return t.nextElementSibling===debts; });
+    // يتطوي مع قسم المديونيات
+    if(title) title.addEventListener('click', function(){ field.style.display = debts.classList.contains('fin-hide') ? 'none' : ''; });
+  }
+
   function init(){
+    guardSave();
+    limitField();
     var orig = window.openOrderModal;
     if(typeof orig==='function') window.openOrderModal = function(){
       var r = orig.apply(this, arguments);
