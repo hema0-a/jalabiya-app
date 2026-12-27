@@ -107,6 +107,7 @@
     cap += '<button class="btn sm secondary" onclick="openBatchModal()">📦 تسليم على دفعات</button>';
     cap += ' <button class="btn sm outline" onclick="openEmergencyModal()">🚨 ظرف طارئ</button>';
     cap += ' <button class="btn sm outline" onclick="openTypeWeightsModal()">⚖️ وزن الأنواع</button>';
+    cap += ' <button class="btn sm outline" onclick="openBulkReadyModal()">✅ حوّل عدة طلبات لجاهز</button>';
     var urgent = list.filter(function(r){ return r.risk || r.tight; });
     w.innerHTML = '<div class="section-title">⏰ متابعة التأخير</div>' + cap
       + (urgent.length ? urgent.slice(0,15).map(row).join('') : '<div class="meta">✅ مفيش طلبات مهددة بالتأخير.</div>');

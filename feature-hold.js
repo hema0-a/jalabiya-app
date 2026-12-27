@@ -121,6 +121,42 @@
     o.readyNotifiedAt = todayStr(); o.updatedAt = Date.now(); saveDB(); renderHome();
   };
 
+  // ---------- تحويل عدة طلبات إلى «جاهز» ----------
+  window.openBulkReadyModal = function(){
+    var list = db.orders.filter(function(o){ return !o.hold && o.status!=='جاهز للتسليم' && o.status!=='تم التسليم'; })
+      .sort(function(a,b){ return (a.dateDelivery||'9999').localeCompare(b.dateDelivery||'9999'); });
+    if(!list.length){ toast('مفيش طلبات مفتوحة'); return; }
+    openModal('<h3>✅ حوّل إلى «جاهز للتسليم»</h3><div class="meta">علّم بس على الطلبات اللي خلصت خياطتها فعلاً.</div>'
+      + '<button class="btn sm secondary" style="margin:8px 0;" onclick="bulkSelectLate()">حدد كل اللي فات موعده</button>'
+      + list.map(function(o){
+          var late = o.dateDelivery && o.dateDelivery<todayStr();
+          return '<label style="display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--stitch,#e5e0d5);">'
+            + '<input type="checkbox" class="bulk_ok" value="'+o.id+'" data-late="'+(late?1:0)+'" onchange="bulkCount()">'
+            + '<span><b>'+escapeHtml(name(o))+'</b><br><span class="meta">'+escapeHtml(orderTypeLabel(o))+' · '+(o.dateDelivery?fmtDate(o.dateDelivery):'بدون موعد')+(late?' 🔴':'')+'</span></span></label>';
+        }).join('')
+      + '<button id="bulkApply" class="btn" style="position:sticky;bottom:0;" onclick="applyBulkReady()">حوّل (٠)</button>');
+  };
+  function boxes(){ return Array.prototype.slice.call(document.querySelectorAll('.bulk_ok')); }
+  window.bulkCount = function(){
+    document.getElementById('bulkApply').textContent = 'حوّل ('+n(boxes().filter(function(b){ return b.checked; }).length)+')';
+  };
+  window.bulkSelectLate = function(){
+    boxes().forEach(function(b){ if(b.getAttribute('data-late')==='1') b.checked = true; });
+    window.bulkCount();
+  };
+  window.applyBulkReady = function(){
+    var changed = boxes().filter(function(b){ return b.checked; }).map(function(b){ return find(b.value); }).filter(Boolean);
+    if(!changed.length){ toast('علّم على طلب واحد على الأقل'); return; }
+    var before = changed.map(function(o){ return {o:o, status:o.status}; });
+    changed.forEach(function(o){ o.status = 'جاهز للتسليم'; o.updatedAt = Date.now(); });
+    logActivity('✅ تحويل '+n(changed.length)+' طلب إلى جاهز للتسليم');
+    setUndo('تحويل الطلبات إلى جاهز', function(){
+      before.forEach(function(x){ x.o.status = x.status; x.o.updatedAt = Date.now(); });
+      saveDB(); renderAll();
+    });
+    finish(changed[0], 'اتحول '+n(changed.length)+' طلب إلى جاهز ✅');
+  };
+
   function init(){
     var orig = window.renderHome;
     if(typeof orig==='function') window.renderHome = function(){ var r = orig.apply(this, arguments); render(); return r; };
