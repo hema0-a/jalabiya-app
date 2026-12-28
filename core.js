@@ -3822,7 +3822,7 @@ function renderDeliveriesCalendar(){
   // عدد الطلبات (غير المُسلَّمة) في كل يوم من الشهر
   const countsByDay = {};
   db.orders.forEach(o=>{
-    if(o.status==='تم التسليم' || !o.dateDelivery) return;
+    if(o.status==='تم التسليم' || o.status==='جاهز للتسليم' || o.hold || !o.dateDelivery) return;
     if(o.dateDelivery.slice(0,7)!==calendarMonth) return;
     countsByDay[o.dateDelivery] = (countsByDay[o.dateDelivery]||0)+1;
   });
@@ -3855,7 +3855,7 @@ function renderDeliveriesCalendar(){
         <button class="btn sm outline" onclick="changeCalendarMonth(1)">▶</button>
       </div>
       <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:2px;margin-bottom:4px;">
-        ${WEEKDAY_NAMES_AR.map(n=>`<div style="text-align:center;font-size:11px;color:var(--muted);font-weight:700;">${n[0]}</div>`).join('')}
+        ${WEEKDAY_NAMES_AR.map(n=>`<div style="text-align:center;font-size:11px;color:var(--muted);font-weight:700;">${n.replace(/^ال/,'')}</div>`).join('')}
       </div>
       <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:2px;">${cells}</div>
       ${calendarSelectedDay?`<button class="btn sm outline" style="margin-top:10px;" onclick="selectCalendarDay(null)">✕ إلغاء التصفية (${fmtDate(calendarSelectedDay)})</button>`:''}

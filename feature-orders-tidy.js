@@ -22,6 +22,8 @@
     return o.cutAt ? ['finishToReady','🧵 خلصت ← جاهز + إشعار'] : ['toggleCut','✂️ اتقص'];
   }
 
+  window.orderNextStep = nextStep;
+
   function cards(list){
     Array.prototype.forEach.call(list.querySelectorAll('.card[data-order-id]'), function(card){
       var o = db.orders.find(function(x){ return x.id===card.getAttribute('data-order-id'); });
