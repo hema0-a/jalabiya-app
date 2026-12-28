@@ -3,10 +3,13 @@
 (function(){
   var n = function(v){ return Math.round(v).toLocaleString('ar-EG'); };
   var css = document.createElement('style');
-  css.textContent = '#ordersList .card>.btn-row>.btn{padding:7px 6px;font-size:12.5px;min-height:0}'
+  css.textContent = '#ordersList .card>.btn-row>.btn{padding:7px 6px!important;font-size:12.5px!important;min-height:0!important;height:auto!important}'
     + '#ordersList:not(.bulk-on) .card>label:has(.bulkChk){display:none!important}'
     + '#ordersList .next-step{width:100%;margin:8px 0 4px}'
-    + '#orderStatusFilters{flex-wrap:wrap!important;overflow:visible!important}'
+    // أربع حالات في صف واحد، والأداتين في صف تحتهم
+    + '#orderStatusFilters{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px!important;overflow:visible!important}'
+    + '#orderStatusFilters>.btn{margin:0!important;padding:7px 2px!important;min-width:0!important;min-height:0!important;height:auto!important;width:100%!important;font-size:11.5px!important;line-height:1.3!important;white-space:normal!important}'
+    + '#orderStatusFilters>.btn:nth-child(n+5){grid-column:span 2}'
     + '#bulkToggle{margin:0 0 8px}';
   document.head.appendChild(css);
 
