@@ -5,6 +5,14 @@
     + '#page-finance .fin-t.closed::after{content:" ◂"}.fin-hide,.set-hide{display:none!important}';
   document.head.appendChild(css);
 
+  // على الموبايل كروت الأرقام اتنين في الصف حتى في «الوضع العريض»، علشان الاسم والمبلغ يبانوا
+  css.textContent += '@media (max-width:700px){'
+    + 'html .grid-cards,html.wide-mode .grid-cards{grid-template-columns:repeat(2,minmax(0,1fr))!important}'
+    + 'html .grid-cards .stat-card{flex-direction:column!important;align-items:flex-start!important;gap:6px!important;min-width:0!important}'
+    + 'html .grid-cards .stat-card>div{min-width:0;max-width:100%}'
+    + 'html .grid-cards .stat-card .num{font-size:19px!important;overflow-wrap:anywhere}'
+    + 'html .grid-cards .stat-card .lbl{white-space:normal!important}}';
+
   function finance(){
     var page = document.getElementById('page-finance');
     var stats = document.getElementById('financeStats');
