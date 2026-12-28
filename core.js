@@ -1614,9 +1614,10 @@ function renderTodayPlan(){
         <h3 class="name-row"><span style="display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:${accent};color:#fff;font-size:12.5px;font-weight:900;margin-left:6px;flex-shrink:0;">${position}</span>${avatarChip(c?c.name:'؟')}${c?escapeHtml(c.name):'عميل محذوف'} - ${escapeHtml(orderTypeLabel(o))}</h3>
         ${statusBadge(o)}
       </div>
-      <div class="meta">📅 التسليم: ${fmtDate(o.dateDelivery)}${firstBatchNote(o)} — 🧵 ${pieces} قطعة — 🕐 المتوقع الانتهاء حوالي ${estTime}</div>
+      <div class="meta">📅 التسليم: ${fmtDate(o.dateDelivery)}${firstBatchNote(o)} — 🧵 ${pieces} قطعة${cutNote(o)} — 🕐 المتوقع الانتهاء حوالي ${estTime}</div>
       <div class="btn-row" style="margin-top:8px;">
         <button class="btn sm accent" onclick="finishToReady('${o.id}')">🧵 خلصت ← جاهز + إشعار</button>
+        <button class="btn sm outline" onclick="toggleCut('${o.id}')">${o.cutAt?'↩️ لسه ما اتقصش':'✂️ اتقص'}</button>
         <button class="btn sm outline" onclick="markOrderDelivered('${o.id}')">✅ خلصت واتسلّم</button>
         <button class="btn sm outline" ${isFirst?'disabled style="opacity:0.4;"':''} onclick="moveQueueItem('${o.id}', -1)">🔼</button>
         <button class="btn sm outline" ${isLast?'disabled style="opacity:0.4;"':''} onclick="moveQueueItem('${o.id}', 1)">🔽</button>
@@ -2271,7 +2272,7 @@ function renderOrders(){
         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end;">${daysLeftChip(o)}${statusBadge(o)}</div>
       </div>
       <div class="meta">👗 النوع: ${escapeHtml(orderTypeLabel(o))}</div>
-      <div class="meta">📅 الاستلام: ${fmtDate(o.dateReceived)} | التسليم: ${fmtDate(o.dateDelivery)}${firstBatchNote(o)}</div>
+      <div class="meta">📅 الاستلام: ${fmtDate(o.dateReceived)} | التسليم: ${fmtDate(o.dateDelivery)}${firstBatchNote(o)}${cutNote(o)}</div>
       <div class="meta">💰 الإجمالي: ${orderTotal(o).toLocaleString('ar-EG')} ج.م | المدفوع: ${(Number(o.paid)||0).toLocaleString('ar-EG')} | المتبقي: <b style="color:${orderRemaining(o)>0?'var(--danger)':'var(--ok)'}">${orderRemaining(o).toLocaleString('ar-EG')}</b>${discountHangtag(o)}</div>
       <div class="meta">⏱️ وقت الشغل الفعلي: ${o.workStartedAt ? `<b style="color:var(--accent);">جاري التسجيل الآن...</b>` : (o.actualMinutes?formatMinutesLabel(o.actualMinutes):'لم يبدأ بعد')}</div>
       ${o.updatedAt?`<div class="meta" style="opacity:.65;font-size:12px;">🕒 آخر تعديل: ${fmtActivityTime(o.updatedAt)}</div>`:''}
@@ -2726,6 +2727,18 @@ function firstBatchNote(o){
   if(!p || !p.first) return '';
   const qty = Math.min(orderQtyInfo(o).left, o.firstBatch.qty-orderQtyInfo(o).done);
   return ` — 📦 دفعة أولى: ${qty.toLocaleString('ar-EG')} قطعة يوم ${fmtDate(p.date)}`;
+}
+
+// ✂️ حالة القص
+function cutNote(o){
+  if(o.status==='جاهز للتسليم' || o.status==='تم التسليم') return '';
+  return o.cutAt ? ' — ✂️ اتقص' : '';
+}
+function toggleCut(id){
+  const o = db.orders.find(x=>x.id===id); if(!o) return;
+  if(o.cutAt) delete o.cutAt; else o.cutAt = todayStr();
+  o.updatedAt = Date.now(); saveDB(); renderAll();
+  toast(o.cutAt ? 'اتعلّم إنه اتقص ✂️' : 'اتلغت علامة القص');
 }
 
 // حصة محجوزة للمستعجل: المواعيد العادية بتتحسب على الباقي بس

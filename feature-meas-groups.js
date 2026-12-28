@@ -17,7 +17,7 @@
     if(days){ var d = new Date(); d.setDate(d.getDate()+days); limit = localYMD(d); }
     var items = [], missing = {};
     db.orders.forEach(function(o){
-      if(o.hold || o.status==='جاهز للتسليم' || o.status==='تم التسليم') return;
+      if(o.hold || o.cutAt || o.status==='جاهز للتسليم' || o.status==='تم التسليم') return;
       if(limit && (!o.dateDelivery || nextDueDate(o)>limit)) return;
       var byType = {};
       (o.items||[]).forEach(function(i){ if(!type || i.type===type) byType[i.type] = (byType[i.type]||0) + (Number(i.qty)||1); });
@@ -64,10 +64,24 @@
             return '<div style="padding:7px 0;border-top:1px solid var(--border);"><b>'+escapeHtml(x.c.name)+'</b> × '+n(x.qty)+(x.o.urgent?' 🔥':'')
               + '<div class="meta">'+(nextDueDate(x.o) ? fmtDate(nextDueDate(x.o)) : 'بدون موعد')+' · '+measures(x, r.used)+'</div></div>';
           }).join('')
-        + '<button class="btn sm outline" onclick="shareMeasGroup('+gi+')">📤 ابعت ورقة القص</button></div>';
+        + '<button class="btn sm outline" onclick="shareMeasGroup('+gi+')">📤 ابعت ورقة القص</button> <button class="btn sm accent" onclick="cutMeasGroup('+gi+')">✂️ المجموعة اتقصّت</button></div>';
     }).join('') || '<p class="meta">مفيش مجموعات متقاربة بالمعايير دي. جرّب تزود الفرق المسموح.</p>';
     if(r.missing.length) html += '<div class="alert-banner danger" style="display:block;">📏 خارج التجميع لأن مقاسهم ناقص ('+n(r.missing.length)+'): '+escapeHtml(r.missing.slice(0,12).join('، '))+(r.missing.length>12?'…':'')+'</div>';
     box.innerHTML = html;
+  };
+
+  window.cutMeasGroup = async function(gi){
+    var g = groups[gi]; if(!g) return;
+    var orders = g.map(function(x){ return x.o; }).filter(function(o,i,a){ return a.indexOf(o)===i; });
+    var mixed = orders.some(function(o){ return (o.items||[]).some(function(i){ return i.type!==g[0].type; }); });
+    if(!await appConfirm('أعلّم '+n(orders.length)+' طلب إنه اتقص؟'+(mixed ? ' فيه طلبات فيها أنواع تانية، والعلامة على الطلب كله.' : ''), {okText:'أيوه', danger:false})) return;
+    var changed = orders.filter(function(o){ return !o.cutAt; });
+    changed.forEach(function(o){ o.cutAt = todayStr(); o.updatedAt = Date.now(); });
+    setUndo('علامة القص', function(){
+      changed.forEach(function(o){ delete o.cutAt; o.updatedAt = Date.now(); });
+      saveDB(); renderAll();
+    });
+    saveDB(); renderAll(); window.renderMeasurementClusters(); toast('اتعلّم ✂️');
   };
 
   window.shareMeasGroup = function(gi){
@@ -82,7 +96,7 @@
   function open(){
     var types = (db.garmentTypes||[]).slice().sort(function(a,b){ return a.name.localeCompare(b.name,'ar'); });
     openModal('<div class="modal-head"><h3>📐 قياسات متقاربة</h3><button class="modal-close" onclick="closeModal()">✕</button></div>'
-      + '<p class="meta">الطلبات اللي لسه ما خلصتش، متجمعة علشان تقصّها مع بعض.</p>'
+      + '<p class="meta">الطلبات اللي لسه ما اتقصتش، متجمعة علشان تقصّها مع بعض.</p>'
       + '<div class="field"><label>النوع</label><select id="mg_type"><option value="">كل الأنواع</option>'
       + types.map(function(g){ return '<option value="'+escapeHtml(g.name)+'">'+escapeHtml(g.name)+'</option>'; }).join('')+'</select></div>'
       + '<div class="field"><label>المواعيد</label><select id="mg_days"><option value="0">كل المواعيد</option><option value="7">خلال أسبوع</option><option value="14">خلال أسبوعين</option></select></div>'
