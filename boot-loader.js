@@ -75,7 +75,8 @@
     'feature-home-simple.js',
     'feature-ready-queue.js',
     'feature-meas-groups.js',
-    'feature-orders-tidy.js'
+    'feature-orders-tidy.js',
+    'feature-customer-score.js'
   ];
 
   // ---------- إعادة تشغيل مستمعات DOMContentLoaded / load ----------
