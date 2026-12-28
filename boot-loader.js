@@ -73,7 +73,8 @@
     'feature-old-debt.js',
     'feature-pay-promise.js',
     'feature-home-simple.js',
-    'feature-ready-queue.js'
+    'feature-ready-queue.js',
+    'feature-meas-groups.js'
   ];
 
   // ---------- إعادة تشغيل مستمعات DOMContentLoaded / load ----------
