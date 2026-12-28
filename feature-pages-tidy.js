@@ -75,7 +75,33 @@
     d.addEventListener('toggle', function(){ try{ localStorage.setItem(key, d.open?'1':'0'); }catch(e){} });
   }
 
+  // صفحة الطلبات: الفلاتر الإضافية والتاريخ في قسم مطوي، وأزرار الحالة أقصر
+  function orders(){
+    var extra = document.getElementById('orderExtraFilters');
+    var bar = document.getElementById('bulkStatusBar');
+    if(!extra || document.getElementById('orderMoreFilters')) return;
+    css.textContent += '#orderStatusFilters{align-items:center}#orderStatusFilters>*{height:auto!important;min-height:0!important;padding-top:8px!important;padding-bottom:8px!important;flex:0 0 auto}';
+    var dates = extra.nextElementSibling;
+    var d = document.createElement('details');
+    d.id = 'orderMoreFilters'; d.style.margin = '4px 0 10px';
+    d.innerHTML = '<summary style="cursor:pointer;padding:9px 0;font-weight:700;">🔎 فلترة وترتيب <span class="meta"></span></summary>';
+    extra.parentElement.insertBefore(d, extra);
+    d.appendChild(extra);
+    if(dates && dates!==bar) d.appendChild(dates);
+    // لو فيه فلتر شغال لازم يبان، علشان ماتفتكرش إن طلبات ناقصة
+    function mark(){
+      var clear = document.getElementById('ofx-clear');
+      var on = (!!clear && clear.style.display!=='none') || Array.prototype.some.call(d.querySelectorAll('input[type=date]'), function(i){ return i.value; });
+      d.querySelector('summary .meta').textContent = on ? '(فيه فلتر شغال)' : '';
+      if(on) d.open = true;
+    }
+    d.addEventListener('change', mark);
+    new MutationObserver(mark).observe(extra, {subtree:true, childList:true, attributes:true, attributeFilter:['style']});
+    mark();
+  }
+
   function init(){
+    orders();
     finance(); settings();
     fold('deliveriesCalendar', '🗓️ تقويم المواعيد');
     fold('dailyTipCard', '💡 نصيحة اليوم');
