@@ -74,7 +74,8 @@
     'feature-pay-promise.js',
     'feature-home-simple.js',
     'feature-ready-queue.js',
-    'feature-meas-groups.js'
+    'feature-meas-groups.js',
+    'feature-orders-tidy.js'
   ];
 
   // ---------- إعادة تشغيل مستمعات DOMContentLoaded / load ----------

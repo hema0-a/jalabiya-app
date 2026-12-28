@@ -1,0 +1,69 @@
+/* feature-orders-tidy.js — صفحة الطلبات: زر الخطوة التالية، كارت أقصر، تحديد عند الطلب، وعدد على الأزرار.
+   مفيش حذف لأي وظيفة. لإلغائه: شيله من boot-loader.js */
+(function(){
+  var n = function(v){ return Math.round(v).toLocaleString('ar-EG'); };
+  var css = document.createElement('style');
+  css.textContent = '#ordersList .card>.btn-row>.btn{padding:7px 6px;font-size:12.5px;min-height:0}'
+    + '#ordersList:not(.bulk-on) .card>label:has(.bulkChk){display:none!important}'
+    + '#ordersList .next-step{width:100%;margin:8px 0 4px}'
+    + '#orderStatusFilters{flex-wrap:wrap!important;overflow:visible!important}'
+    + '#bulkToggle{margin:0 0 8px}';
+  document.head.appendChild(css);
+
+  // الخطوة الجاية حسب حالة الطلب
+  function nextStep(o){
+    var left = Math.max(0, orderRemaining(o));
+    if(o.status==='تم التسليم') return left ? ['openPaymentModal','💵 دفعة — باقي '+n(left)] : null;
+    if(o.status==='جاهز للتسليم') return left ? ['payAndDeliver','✅ استلم ودفع '+n(left)] : ['markOrderDelivered','✅ اتسلّم'];
+    if(o.hold) return ['openResumeModal','▶️ استئناف'];
+    return o.cutAt ? ['finishToReady','🧵 خلصت ← جاهز + إشعار'] : ['toggleCut','✂️ اتقص'];
+  }
+
+  function cards(list){
+    Array.prototype.forEach.call(list.querySelectorAll('.card[data-order-id]'), function(card){
+      var o = db.orders.find(function(x){ return x.id===card.getAttribute('data-order-id'); });
+      var row = card.querySelector(':scope > .btn-row');
+      if(!o || !row || card.querySelector(':scope > .next-step')) return;
+      var step = nextStep(o);
+      if(!step) return;
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'btn sm accent next-step'; b.textContent = step[1];
+      b.addEventListener('click', function(){ window[step[0]](o.id); });
+      card.insertBefore(b, row);
+    });
+  }
+
+  function counts(){
+    var bar = document.getElementById('orderStatusFilters');
+    if(!bar) return;
+    [['قيد العمل','قيد العمل'],['جاهز للتسليم','جاهز']].forEach(function(s){
+      var btn = bar.querySelector('[onclick="setOrderFilter(\''+s[0]+'\')"]');
+      if(!btn) return;
+      var text = s[1]+' ('+n(db.orders.filter(function(o){ return o.status===s[0]; }).length)+')';
+      if(btn.textContent!==text) btn.textContent = text;
+    });
+  }
+
+  function bulkToggle(list){
+    if(document.getElementById('bulkToggle')) return;
+    var b = document.createElement('button');
+    b.id = 'bulkToggle'; b.type = 'button'; b.className = 'btn sm outline'; b.textContent = '☑️ تحديد عدة طلبات';
+    b.addEventListener('click', function(){
+      var on = list.classList.toggle('bulk-on');
+      b.textContent = on ? '✕ إلغاء التحديد' : '☑️ تحديد عدة طلبات';
+      // عند الإلغاء نشيل العلامات، علشان مايفضلش طلب متحدد وهو مخفي
+      if(!on) Array.prototype.forEach.call(list.querySelectorAll('.bulkChk:checked'), function(x){ x.click(); });
+    });
+    list.parentElement.insertBefore(b, list);
+  }
+
+  function init(){
+    var list = document.getElementById('ordersList');
+    if(!list) return;
+    bulkToggle(list);
+    var apply = function(){ cards(list); counts(); };
+    new MutationObserver(apply).observe(list, {childList:true});
+    apply();
+  }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
