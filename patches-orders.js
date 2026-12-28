@@ -196,7 +196,8 @@
       if (!o || !o.dateDelivery || o.status === 'تم التسليم') return;
       var diff = Math.round((new Date(o.dateDelivery) - new Date(todayStr())) / 86400000);
       var label, color;
-      if (diff < 0) { label = 'متأخر ' + Math.abs(diff) + ' يوم'; color = 'var(--danger)'; }
+      if (diff < 0 && o.status === 'جاهز للتسليم') { label = 'جاهز من ' + Math.abs(diff) + ' يوم'; color = 'var(--info)'; }
+      else if (diff < 0) { label = 'متأخر ' + Math.abs(diff) + ' يوم'; color = 'var(--danger)'; }
       else if (diff === 0) { label = 'التسليم النهاردة'; color = 'var(--warn)'; }
       else { label = 'باقي ' + diff + ' يوم'; color = 'var(--info)'; }
       var metaLine = Array.prototype.find.call(card.querySelectorAll('.meta'), function(m) {

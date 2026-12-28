@@ -1246,7 +1246,7 @@ function itemsBreakdownLines(o){
   }
   return [`- ${orderTypeLabel(o)}: ${(Number(o.fee)||0).toLocaleString('ar-EG')} ج.م`];
 }
-function isOverdue(o){ return !o.hold && o.status!=='تم التسليم' && o.dateDelivery && o.dateDelivery < todayStr(); }
+function isOverdue(o){ return !o.hold && o.status!=='تم التسليم' && o.status!=='جاهز للتسليم' && o.dateDelivery && o.dateDelivery < todayStr(); }
 function customerById(id){ return db.customers.find(c=>c.id===id); }
 
 // عدد طلبات العميل الفعلي (مش مخزّن على العميل نفسه — بيتحسب من سجل الطلبات في كل مرة)

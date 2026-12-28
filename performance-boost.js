@@ -221,7 +221,7 @@
     if (!window.db || !window.db.orders) return [];
     var today = new Date().toISOString().slice(0, 10);
     return window.db.orders.filter(function(o) {
-      return o.status !== 'تم التسليم' && 
+      return o.status !== 'تم التسليم' && o.status !== 'جاهز للتسليم' && !o.hold &&
              o.dateDelivery && 
              o.dateDelivery < today;
     });

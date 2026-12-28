@@ -96,7 +96,7 @@
   }
   function isLate(o) {
     if (typeof window.isOverdue === 'function') { try { return !!window.isOverdue(o); } catch (e) { /* نكمّل للبديل */ } }
-    return o.status !== 'تم التسليم' && !!o.dateDelivery && o.dateDelivery < todayS();
+    return o.status !== 'تم التسليم' && o.status !== 'جاهز للتسليم' && !o.hold && !!o.dateDelivery && o.dateDelivery < todayS();
   }
   function isUrgent(o) { return !!o.urgent && o.status !== 'تم التسليم'; }
   function remainingOf(o) {
