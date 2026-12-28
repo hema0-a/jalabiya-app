@@ -91,12 +91,74 @@
           return '<div style="display:flex;align-items:center;gap:8px;padding:3px 0;"><label style="flex:1;display:flex;gap:6px;"><input type="checkbox" id="mg_'+f[0]+'"'+(i<2?' checked':'')+'>'+f[1]+'</label>'
             + '<input id="mgt_'+f[0]+'" type="number" min="0" step="0.5" value="'+f[2]+'" style="width:70px;"></div>';
         }).join('')
+      + '<button class="btn sm secondary" style="margin-top:8px;" onclick="openMissingMeasurements()">📏 أكمل المقاسات الناقصة</button>'
       + '<div id="mg_result" style="margin-top:12px;"></div>');
     Array.prototype.forEach.call(document.querySelectorAll('[id^="mg_"],[id^="mgt_"]'), function(x){
       if(x.id!=='mg_result') x.addEventListener('change', window.renderMeasurementClusters);
     });
     window.renderMeasurementClusters();
   }
+
+  // ---------- أكمل المقاسات الناقصة (بالدور) ----------
+  var queue = [], pos = 0, saved = 0;
+  var NEEDED = ['length','chest'];
+
+  function buildQueue(){
+    var seen = {};
+    return db.orders.filter(function(o){ return !o.hold && o.status!=='جاهز للتسليم' && o.status!=='تم التسليم'; })
+      .sort(function(a,b){ return (nextDueDate(a)||'9999').localeCompare(nextDueDate(b)||'9999'); })
+      .filter(function(o){
+        var c = customerById(o.customerId);
+        if(!c || seen[c.id]) return false;
+        if(!NEEDED.some(function(k){ return !num(c[k]); })) return false;
+        return (seen[c.id] = true);
+      }).map(function(o){ return {id:o.customerId, due:nextDueDate(o)}; });
+  }
+
+  function step(){
+    while(pos<queue.length && !customerById(queue[pos].id)) pos++;
+    if(pos>=queue.length){
+      openModal('<h3>✅ خلصت القائمة</h3><p class="meta">حفظت مقاسات '+n(saved)+' من '+n(queue.length)+'.</p><button class="btn" onclick="openMeasurementClusterTool()">📐 ارجع للتجميع</button>');
+      renderCustomers(); return;
+    }
+    var q = queue[pos], c = customerById(q.id);
+    openModal('<div class="modal-head"><h3>📏 '+n(pos+1)+' من '+n(queue.length)+'</h3><button class="modal-close" onclick="closeModal()">✕</button></div>'
+      + '<b>'+escapeHtml(c.name)+'</b>'+(q.due ? '<div class="meta">تسليم '+fmtDate(q.due)+'</div>' : '')
+      + FIELDS.map(function(f){
+          return '<div style="display:flex;align-items:center;gap:8px;padding:4px 0;"><label style="flex:1;">'+f[1]+(NEEDED.indexOf(f[0])>=0 && !num(c[f[0]]) ? ' ⚠️' : '')+'</label>'
+            + '<input id="mm_'+f[0]+'" type="text" inputmode="decimal" value="'+escapeHtml(String(c[f[0]]||''))+'" style="width:110px;"></div>';
+        }).join('')
+      + '<button class="btn" onclick="measSave()">💾 حفظ والتالي</button> <button class="btn sm outline" onclick="measSkip()">تخطَّ ⏭️</button>'
+      + (c.phone ? ' <button class="btn sm outline" onclick="measAsk()">واتساب</button>' : ''));
+  }
+
+  window.openMissingMeasurements = function(){
+    queue = buildQueue(); pos = 0; saved = 0;
+    if(!queue.length){ toast('كل الطلبات المفتوحة مقاسات أصحابها كاملة ✅'); return; }
+    step();
+  };
+  window.measSave = function(){
+    var c = customerById(queue[pos].id); if(!c){ pos++; step(); return; }
+    var values = {}, bad = false;
+    FIELDS.forEach(function(f){
+      var raw = el('mm_'+f[0]).value.trim();
+      if(!raw){ return; } // الفاضي مش بيمسح القديم
+      var v = num(raw);
+      if(!(v>0 && v<300)) bad = true; else values[f[0]] = String(v);
+    });
+    if(bad){ toast('راجع الأرقام المكتوبة'); return; }
+    if(!Object.keys(values).length){ toast('اكتب مقاس أو اضغط تخطَّ'); return; }
+    Object.assign(c, values); c.updatedAt = Date.now(); saveDB();
+    logActivity('📏 تحديث مقاسات '+c.name);
+    saved++; pos++; step();
+  };
+  window.measSkip = function(){ pos++; step(); };
+  window.measAsk = function(){
+    var c = customerById(queue[pos].id); if(!c || !c.phone) return;
+    var phone = String(c.phone).replace(/[^0-9]/g,'');
+    if(phone.startsWith('0')) phone = '2'+phone;
+    openWhatsAppChat(phone, (db.workshopName||'ورشة تفصيل الجلابيب')+' 🧵\nأهلاً '+c.name+'، محتاجين ناخد مقاسك علشان نبدأ طلبك. ياريت تعدّي علينا في أقرب وقت 🙏');
+  };
 
   // بتحل محل الأداة القديمة، ونفس الزرار بيفتحها
   function init(){ window.openMeasurementClusterTool = open; }
