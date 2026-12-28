@@ -108,8 +108,17 @@
     cap += ' <button class="btn sm outline" onclick="openEmergencyModal()">🚨 ظرف طارئ</button>';
     cap += ' <button class="btn sm outline" onclick="openTypeWeightsModal()">⚖️ وزن الأنواع</button>';
     cap += ' <button class="btn sm outline" onclick="openBulkReadyModal()">✅ حوّل عدة طلبات لجاهز</button>';
+    // لازم تتقص: مواعيدها خلال ٣ أيام أو فاتت ولسه ما اتقصتش
+    var soon = new Date(); soon.setDate(soon.getDate()+3); soon = localYMD(soon);
+    var toCut = list.filter(function(r){ return !r.o.cutAt && r.date<=soon; });
+    var cutHtml = toCut.length ? '<div style="margin:10px 0 4px;font-weight:700;">✂️ لازم تتقص ('+n(toCut.length)+')</div>'
+      + toCut.slice(0,10).map(function(r){
+          var c = customerById(r.o.customerId);
+          return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;"><span><b>'+escapeHtml(c?c.name:'عميل محذوف')+'</b> <span class="meta">'+fmtDate(r.date)+'</span></span>'
+            + '<button class="btn sm outline" onclick="toggleCut(\''+r.o.id+'\')">✂️ اتقص</button></div>';
+        }).join('') : '';
     var urgent = list.filter(function(r){ return r.risk || r.tight; });
-    w.innerHTML = '<div class="section-title">⏰ متابعة التأخير</div>' + cap
+    w.innerHTML = '<div class="section-title">⏰ متابعة التأخير</div>' + cap + cutHtml
       + (urgent.length ? urgent.slice(0,15).map(row).join('') : '<div class="meta">✅ مفيش طلبات مهددة بالتأخير.</div>');
     w.setAttribute('data-risk', bad.length);
   }
