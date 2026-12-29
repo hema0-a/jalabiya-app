@@ -21,6 +21,39 @@
 
   /* ---------- 1) حساب المستحق لكل عامل ---------- */
   // شغل العامل طلب بطلب. السعر المثبّت على الطلب (workerRates) له الأولوية على سعر العامل الحالي
+  // عدد قطع كل نوع في الطلب
+  function typesOf(o){
+    const map = {};
+    (o.items||[]).forEach(it=>{ map[it.type||'غير محدد'] = (map[it.type||'غير محدد']||0) + (Number(it.qty)||1); });
+    if(!Object.keys(map).length) map[o.type||'غير محدد'] = Number(o.qty)||1;
+    return map;
+  }
+  // سعر العامل لنوع معيّن: المثبّت على الطلب الأول، وبعده سعر النوع، وبعده السعر العام
+  function rateFor(w, o, type){
+    const snap = o.workerTypeRates && o.workerTypeRates[w.id];
+    if(snap && snap[type]!==undefined) return Number(snap[type])||0;
+    const fixed = o.workerRates && o.workerRates[w.id];
+    if(fixed!==undefined) return Number(fixed)||0;
+    const own = w.typeRates && w.typeRates[type];
+    return Number(own!==undefined ? own : w.pieceRate)||0;
+  }
+  // أنواع القطع اللي العامل اشتغلها في الطلب
+  function workerParts(w, o, qty){
+    const types = typesOf(o), names = Object.keys(types);
+    const total = names.reduce((s,t)=>s+types[t],0);
+    const chosen = o.workerTypeQty && o.workerTypeQty[w.id];
+    let byType = null, estimated = false;
+    if(chosen && Object.keys(chosen).reduce((s,t)=>s+chosen[t],0)===qty && Object.keys(chosen).every(t=>chosen[t]<=(types[t]||0))) byType = chosen;
+    else if(qty>=total) byType = types;
+    else if(names.length===1) byType = {[names[0]]: qty};
+    else {
+      // طلب فيه أكتر من نوع ومتقسم: تقدير بالنسبة لحد ما تحدد الأنواع
+      estimated = names.some(t=>rateFor(w,o,t)!==rateFor(w,o,names[0]));
+      byType = {}; names.forEach(t=>{ byType[t] = qty*types[t]/total; });
+    }
+    const parts = Object.keys(byType).filter(t=>byType[t]>0).map(t=>({type:t, qty:byType[t], rate:rateFor(w,o,t)}));
+    return {parts, estimated};
+  }
   function workerPieceLines(w){
     return (db.orders||[]).map(o=>{
       let qty = 0;
@@ -29,8 +62,9 @@
       } else if(o.assignedWorkerId===w.id){
         qty = Array.isArray(o.items) ? o.items.reduce((a,it)=>a+(Number(it.qty)||1),0) : 1;
       }
-      const fixed = o.workerRates && o.workerRates[w.id];
-      return {o, qty, rate: Number(fixed!==undefined ? fixed : w.pieceRate)||0};
+      if(qty<=0) return {o, qty:0};
+      const p = workerParts(w, o, qty);
+      return {o, qty, parts:p.parts, estimated:p.estimated, amount:p.parts.reduce((s,x)=>s+x.qty*x.rate,0)};
     }).filter(x=>x.qty>0);
   }
 
@@ -42,7 +76,7 @@
     ensureWorkersDefaults();
     const lines = workerPieceLines(w);
     const pieces = lines.reduce((s,x)=>s+x.qty,0);
-    const pieceDue = w.payType==='piece' || w.payType==='both' ? lines.reduce((s,x)=>s+x.qty*x.rate,0) : 0;
+    const pieceDue = w.payType==='piece' || w.payType==='both' ? lines.reduce((s,x)=>s+x.amount,0) : 0;
     const monthlyDue = w.payType==='monthly' || w.payType==='both' ? (Number(w.monthlySalary)||0) : 0;
     const totalEarned = pieceDue + monthlyDue;
     const paid = workerPaidTotal(w.id);
@@ -50,6 +84,12 @@
   }
 
   /* ---------- 2) ربط الطلبات بالعمال ---------- */
+  function typeNames(w){
+    const names = (db.garmentTypes||[]).map(g=>g.name);
+    const add = t=>{ if(t && names.indexOf(t)<0) names.push(t); };
+    if(w){ Object.keys(w.typeRates||{}).forEach(add); workerPieceLines(w).forEach(x=>Object.keys(typesOf(x.o)).forEach(add)); }
+    return names;
+  }
   function workersOptionsHtml(selectedId){
     ensureWorkersDefaults();
     const active = db.workers.filter(w=>w.active!==false);
@@ -158,6 +198,8 @@
       </div>
       <div class="field" id="workerMonthlyField"><label>الأجر الثابت الشهري (ج.م)</label><input id="f_workerMonthly" type="number" min="0" value="${w?w.monthlySalary||0:0}"></div>
       <div class="field" id="workerPieceField"><label>سعر القطعة (ج.م لكل قطعة يشتغلها)</label><input id="f_workerPiece" type="number" min="0" value="${w?w.pieceRate||0:0}"></div>
+      <div id="workerTypeRates"><div class="meta" style="margin:4px 0;">سعر القطعة لكل نوع (سيبه فاضي علشان ياخد السعر العام اللي فوق):</div>
+      ${typeNames(w).map(t=>`<div style="display:flex;align-items:center;gap:8px;padding:3px 0;"><label style="flex:1;">${escapeHtml(t)}</label><input class="wtr" data-type="${escapeHtml(t)}" type="number" min="0" inputmode="decimal" value="${w&&w.typeRates&&w.typeRates[t]!==undefined?w.typeRates[t]:''}" style="width:100px;"></div>`).join('')}</div>
       <button class="btn" onclick="saveWorker(${w?`'${w.id}'`:'null'})">💾 حفظ</button>
     `;
     openModal(html);
@@ -168,6 +210,7 @@
     const type = document.getElementById('f_workerPayType').value;
     document.getElementById('workerMonthlyField').style.display = (type==='monthly'||type==='both') ? 'block':'none';
     document.getElementById('workerPieceField').style.display = (type==='piece'||type==='both') ? 'block':'none';
+    document.getElementById('workerTypeRates').style.display = (type==='piece'||type==='both') ? 'block':'none';
   };
 
   window.saveWorker = async function(id){
@@ -177,24 +220,35 @@
     const payType = document.getElementById('f_workerPayType').value;
     const monthlySalary = Number(document.getElementById('f_workerMonthly').value)||0;
     const pieceRate = Number(document.getElementById('f_workerPiece').value)||0;
+    const typeRates = {};
+    Array.prototype.forEach.call(document.querySelectorAll('.wtr'), el=>{
+      if(el.value.trim()!=='') typeRates[el.getAttribute('data-type')] = Math.max(0, Number(el.value)||0);
+    });
     if(id){
       const w = db.workers.find(x=>x.id===id);
       const paysPieces = t => t==='piece' || t==='both';
-      const oldRate = paysPieces(w.payType) ? Number(w.pieceRate)||0 : 0;
-      const newRate = paysPieces(payType) ? pieceRate : 0;
+      const signature = (type, rate, types) => paysPieces(type) ? JSON.stringify([Number(rate)||0, Object.keys(types||{}).sort().map(k=>[k,types[k]])]) : 'none';
+      const changed = signature(w.payType, w.pieceRate, w.typeRates) !== signature(payType, pieceRate, typeRates);
       const lines = workerPieceLines(w);
-      if(oldRate!==newRate && lines.length){
-        const keep = await appConfirm('سعر القطعة اتغيّر. الشغل المسند قبل كده يتحسب بأنهي سعر؟', {okText:'بالسعر القديم', cancelText:'بالجديد (تصحيح)'});
+      if(changed && lines.length){
+        const keep = await appConfirm('أسعار القطع اتغيّرت. الشغل المسند قبل كده يتحسب بأنهي سعر؟', {okText:'بالسعر القديم', cancelText:'بالجديد (تصحيح)'});
+        const wasPaid = paysPieces(w.payType);
         lines.forEach(({o})=>{
-          const rates = Object.assign({}, o.workerRates);
-          if(!keep) delete rates[w.id];
-          else if(rates[w.id]===undefined) rates[w.id] = oldRate;
-          o.workerRates = rates; o.updatedAt = Date.now();
+          const snaps = Object.assign({}, o.workerTypeRates);
+          if(keep){
+            const snap = {};
+            Object.keys(typesOf(o)).forEach(t=>{ snap[t] = wasPaid ? rateFor(w,o,t) : 0; });
+            snaps[w.id] = snap;
+          } else {
+            delete snaps[w.id];
+            const fixed = Object.assign({}, o.workerRates); delete fixed[w.id]; o.workerRates = fixed;
+          }
+          o.workerTypeRates = snaps; o.updatedAt = Date.now();
         });
       }
-      Object.assign(w, {name, payType, monthlySalary, pieceRate});
+      Object.assign(w, {name, payType, monthlySalary, pieceRate, typeRates});
     } else {
-      db.workers.push({id:uid(), name, payType, monthlySalary, pieceRate, active:true});
+      db.workers.push({id:uid(), name, payType, monthlySalary, pieceRate, typeRates, active:true});
     }
     saveDB();
     closeModal();
@@ -230,6 +284,56 @@
 
   /* ---------- سجل الدفعات وكشف الحساب ---------- */
   const money = n => Math.round(n).toLocaleString('ar-EG')+' ج.م';
+  const qtyText = q => (Math.round(q*10)/10).toLocaleString('ar-EG');
+
+  // ملخص الشغل بالنوع، وما لم ينتهِ منه، والطلبات اللي محتاجة تحديد أنواع
+  function workBreakdown(w){
+    if(w.payType==='monthly') return '';
+    const byKey = {}, estimated = [];
+    let unfinished = 0;
+    workerPieceLines(w).forEach(x=>{
+      if(x.o.status!=='جاهز للتسليم' && x.o.status!=='تم التسليم') unfinished += x.amount;
+      if(x.estimated) estimated.push(x);
+      x.parts.forEach(p=>{
+        const k = p.type+'|'+p.rate;
+        if(!byKey[k]) byKey[k] = {type:p.type, rate:p.rate, qty:0};
+        byKey[k].qty += p.qty;
+      });
+    });
+    const rows = Object.keys(byKey).map(k=>byKey[k]);
+    if(!rows.length) return '';
+    return '<details style="margin:6px 0;"><summary style="cursor:pointer;font-weight:700;">🧵 الشغل حسب النوع</summary>'
+      + rows.map(r=>`<div class="row" style="padding:3px 0;"><span class="meta">${escapeHtml(r.type)}: ${qtyText(r.qty)} × ${money(r.rate)}</span><b>${money(r.qty*r.rate)}</b></div>`).join('')
+      + '</details>'
+      + (rows.some(r=>!r.rate) ? '<div class="meta" style="color:var(--danger);">⚠️ فيه نوع سعره صفر — ضيف سعره من «تعديل»</div>' : '')
+      + (unfinished ? `<div class="meta">منها ${money(unfinished)} على شغل لسه ما خلصش</div>` : '')
+      + estimated.slice(0,5).map(x=>{ const c = customerById(x.o.customerId); return `<button class="btn sm outline" style="margin-top:4px;" onclick="openWorkerTypes('${w.id}','${x.o.id}')">⚠️ حدد أنواع قطع ${escapeHtml(c?c.name:'طلب')} (الحساب تقديري)</button>`; }).join(' ');
+  }
+
+  window.openWorkerTypes = function(workerId, orderId){
+    const w = db.workers.find(x=>x.id===workerId);
+    const line = w && workerPieceLines(w).find(x=>x.o.id===orderId);
+    if(!line) return;
+    const types = typesOf(line.o);
+    openModal(`<h3>🧵 ${escapeHtml(w.name)} اشتغل إيه؟</h3><div class="meta">المطلوب توزيع ${qtyText(line.qty)} قطعة على الأنواع.</div>`
+      + Object.keys(types).map(t=>`<div class="field"><label>${escapeHtml(t)} (في الطلب ${qtyText(types[t])})</label><input class="wtq" data-type="${escapeHtml(t)}" type="number" min="0" max="${types[t]}" value="0"></div>`).join('')
+      + `<button class="btn" onclick="saveWorkerTypes('${workerId}','${orderId}',${line.qty})">💾 حفظ</button>`);
+  };
+  window.saveWorkerTypes = function(workerId, orderId, qty){
+    const o = db.orders.find(x=>x.id===orderId); if(!o) return;
+    const types = typesOf(o), chosen = {};
+    let sum = 0, bad = false;
+    Array.prototype.forEach.call(document.querySelectorAll('.wtq'), el=>{
+      const t = el.getAttribute('data-type'), v = Number(el.value)||0;
+      if(v<0 || v>types[t] || Math.floor(v)!==v) bad = true;
+      if(v>0) chosen[t] = v;
+      sum += v;
+    });
+    if(bad || sum!==qty){ toast('المجموع لازم يكون '+qtyText(qty)+' قطعة، ومن غير ما يزيد عن عدد كل نوع'); return; }
+    o.workerTypeQty = Object.assign({}, o.workerTypeQty, {[workerId]:chosen});
+    o.updatedAt = Date.now(); saveDB(); closeModal(); renderWorkersPage(); toast('اتحفظ ✅');
+  };
+
   function periodStart(period){
     const d = new Date();
     if(period==='week') return localYMD(new Date(d.getFullYear(), d.getMonth(), d.getDate()-6));
@@ -245,8 +349,8 @@
     const out = ['كشف حساب: '+w.name, {week:'آخر 7 أيام', month:'الشهر الحالي', all:'من البداية'}[period]];
     if(paysPieces){
       out.push('', 'الشغل (حسب تاريخ استلام الطلب):');
-      lines.forEach(x=>{ const c = customerById(x.o.customerId); out.push(fmtDate(x.o.dateReceived)+' — '+(c?c.name:'عميل محذوف')+': '+x.qty+' × '+money(x.rate)+' = '+money(x.qty*x.rate)); });
-      out.push('مجموع الشغل: '+money(lines.reduce((s,x)=>s+x.qty*x.rate,0)));
+      lines.forEach(x=>{ const c = customerById(x.o.customerId); out.push(fmtDate(x.o.dateReceived)+' — '+(c?c.name:'عميل محذوف')+':'+(x.estimated?' (تقديري)':'')); x.parts.forEach(p=>out.push('   '+p.type+': '+qtyText(p.qty)+' × '+money(p.rate)+' = '+money(p.qty*p.rate))); });
+      out.push('مجموع الشغل: '+money(lines.reduce((s,x)=>s+x.amount,0)));
     }
     out.push('', 'الدفعات:');
     pays.forEach(p=>out.push(fmtDate(p.date)+' — '+money(p.amount)));
@@ -292,8 +396,9 @@
       const payLabel = w.payType==='monthly'?'ثابت شهري':(w.payType==='piece'?'بالقطعة':'ثابت + قطعة');
       return `<div class="card" style="${w.active===false?'opacity:.6;':''}">
         <div class="row"><h3>👷 ${escapeHtml(w.name)}${w.active===false?' <span class="meta">(متوقف)</span>':''}</h3><b style="color:${d.remaining>0?'var(--danger)':'var(--primary)'};">${Math.round(d.remaining).toLocaleString('ar-EG')} ج.م</b></div>
-        <div class="meta">💼 ${payLabel}${w.payType!=='monthly'?` — سعر القطعة ${Number(w.pieceRate).toLocaleString('ar-EG')} ج.م × ${d.pieces} قطعة = ${Math.round(d.pieceDue).toLocaleString('ar-EG')} ج.م`:''}${w.payType!=='piece'?` ${w.payType==='both'?'+ ':''}الثابت الشهري ${Number(w.monthlySalary).toLocaleString('ar-EG')} ج.م`:''}</div>
+        <div class="meta">💼 ${payLabel}${w.payType!=='monthly'?` — ${d.pieces} قطعة = ${Math.round(d.pieceDue).toLocaleString('ar-EG')} ج.م`:''}${w.payType!=='piece'?` ${w.payType==='both'?'+ ':''}الثابت الشهري ${Number(w.monthlySalary).toLocaleString('ar-EG')} ج.م`:''}</div>
         <div class="meta">📊 إجمالي المستحق: ${Math.round(d.totalEarned).toLocaleString('ar-EG')} ج.م — المدفوع: ${Math.round(d.paid).toLocaleString('ar-EG')} ج.م</div>
+        ${workBreakdown(w)}
         <div class="field-row2" style="margin-top:6px;">
           <div class="field"><label>تسجيل دفعة أجر (ج.م)</label><input id="wpAmount_${w.id}" type="number" min="0"></div>
         </div>
