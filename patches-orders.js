@@ -555,10 +555,15 @@
   /* ============================================================
      [8] متوسط وقت التفصيل الفعلي لكل نوع
      ============================================================ */
+  var skippedTimes = 0;
   function computeAvgWorkTimes() {
     var stats = {};
+    skippedTimes = 0;
     db.orders.forEach(function(o) {
       if (!o.actualMinutes || o.actualMinutes <= 0) return;
+      // التوقيت اللي فضل شغال بالليل أو أيام بيطلع أرقام وهمية: أكتر من 12 ساعة للقطعة مابيتحسبش
+      var pcs = (o.items || []).reduce(function(s, i) { return s + (Number(i.qty) || 1); }, 0) || 1;
+      if (o.actualMinutes / pcs > 720) { skippedTimes++; return; }
       var entries = [];
       if (Array.isArray(o.items) && o.items.length === 1) {
         entries = [{ type: o.items[0].type, qty: o.items[0].qty || 1 }];
@@ -596,7 +601,8 @@
           escapeHtml(r.type) + '</span><b>' + formatMinutesLabel(r.avg) +
           ' <span class="meta" style="font-size:11px;">(' + r.count + ' قطعة)</span></b></div>';
       }).join('') : '<div class="empty-msg">لسه مفيش وقت شغل مسجّل كفاية — استخدم زر "بدء/إيقاف التوقيت" على الطلبات</div>';
-      box.innerHTML = '<div class="section-title">⏱️ متوسط وقت التفصيل الفعلي لكل نوع</div><div class="card">' + rowsHtml + '</div>';
+      box.innerHTML = '<div class="section-title">⏱️ متوسط وقت التفصيل الفعلي لكل نوع</div><div class="card">' + rowsHtml +
+        (skippedTimes ? '<div class="meta" style="margin-top:8px;">⚠️ اتستبعد ' + skippedTimes.toLocaleString('ar-EG') + ' طلب لأن التوقيت فضل شغال (أكتر من 12 ساعة للقطعة). اضغط «إيقاف التوقيت» أول ما تسيب الشغل.</div>' : '') + '</div>';
     } catch (e) { /* تجاهل */ }
   };
 

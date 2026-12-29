@@ -3922,7 +3922,8 @@ function renderFinance(){
   const revenue7 = db.payments.filter(p=>p.date>=sevenDaysAgo).reduce((s,p)=>s+Number(p.amount||0),0);
   const totalFees = db.orders.reduce((s,o)=>s+orderTotal(o),0);
   const totalCollected = db.payments.reduce((s,p)=>s+Number(p.amount||0),0);
-  const totalRemaining = totalFees-totalCollected;
+  // المتبقي = اللي لسه على الطلبات فعلاً (نفس أساس قايمة المديونيات)
+  const totalRemaining = db.orders.reduce((s,o)=>s+Math.max(0,orderRemaining(o)),0);
 
   const collectedMonth = db.payments.filter(p=>p.date.slice(0,7)===yearMonth).reduce((s,p)=>s+Number(p.amount||0),0);
   const expensesMonth = db.expenses.filter(e=>e.date.slice(0,7)===yearMonth).reduce((s,e)=>s+Number(e.amount||0),0);
@@ -3936,15 +3937,15 @@ function renderFinance(){
   const trueNetProfit = totalFees - totalMaterialCost - db.expenses.reduce((s,e)=>s+Number(e.amount||0),0);
 
   document.getElementById('financeStats').innerHTML = `
-    <div class="stat-card"><div class="stat-ic">💰</div><div><div class="num">${revenueToday.toLocaleString('ar-EG')}</div><div class="lbl">إيراد اليوم</div></div></div>
-    <div class="stat-card"><div class="stat-ic">📈</div><div><div class="num">${revenue7.toLocaleString('ar-EG')}</div><div class="lbl">إيراد آخر 7 أيام</div></div></div>
-    <div class="stat-card"><div class="stat-ic">🧵</div><div><div class="num">${totalFees.toLocaleString('ar-EG')}</div><div class="lbl">إجمالي أجور التفصيل</div></div></div>
-    <div class="stat-card"><div class="stat-ic">✅</div><div><div class="num">${totalCollected.toLocaleString('ar-EG')}</div><div class="lbl">إجمالي المحصّل</div></div></div>
-    <div class="stat-card danger"><div class="stat-ic">⏳</div><div><div class="num">${totalRemaining.toLocaleString('ar-EG')}</div><div class="lbl">إجمالي المتبقي</div></div></div>
-    <div class="stat-card ${netMonth<0?'danger':''}"><div class="stat-ic">📆</div><div><div class="num">${netMonth.toLocaleString('ar-EG')}</div><div class="lbl">صافي الشهر (بعد المصروفات)</div></div></div>
-    <div class="stat-card ${netYear<0?'danger':''}"><div class="stat-ic">🗓️</div><div><div class="num">${netYear.toLocaleString('ar-EG')}</div><div class="lbl">صافي السنة (بعد المصروفات)</div></div></div>
-    <div class="stat-card"><div class="stat-ic">🧶</div><div><div class="num">${totalMaterialCost.toLocaleString('ar-EG')}</div><div class="lbl">إجمالي تكلفة الخامة</div></div></div>
-    <div class="stat-card ${trueNetProfit<0?'danger':''}"><div class="stat-ic">💎</div><div><div class="num">${trueNetProfit.toLocaleString('ar-EG')}</div><div class="lbl">صافي الربح الحقيقي (أجور - خامة - مصروفات)</div></div></div>
+    <div class="stat-card"><div class="stat-ic">💰</div><div><div class="num">${Math.round(revenueToday).toLocaleString('ar-EG')}</div><div class="lbl">إيراد اليوم</div></div></div>
+    <div class="stat-card"><div class="stat-ic">📈</div><div><div class="num">${Math.round(revenue7).toLocaleString('ar-EG')}</div><div class="lbl">إيراد آخر 7 أيام</div></div></div>
+    <div class="stat-card"><div class="stat-ic">🧵</div><div><div class="num">${Math.round(totalFees).toLocaleString('ar-EG')}</div><div class="lbl">إجمالي أجور التفصيل</div></div></div>
+    <div class="stat-card"><div class="stat-ic">✅</div><div><div class="num">${Math.round(totalCollected).toLocaleString('ar-EG')}</div><div class="lbl">إجمالي المحصّل</div></div></div>
+    <div class="stat-card danger"><div class="stat-ic">⏳</div><div><div class="num">${Math.round(totalRemaining).toLocaleString('ar-EG')}</div><div class="lbl">إجمالي المتبقي</div></div></div>
+    <div class="stat-card ${netMonth<0?'danger':''}"><div class="stat-ic">📆</div><div><div class="num">${Math.round(netMonth).toLocaleString('ar-EG')}</div><div class="lbl">صافي الشهر (بعد المصروفات)</div></div></div>
+    <div class="stat-card ${netYear<0?'danger':''}"><div class="stat-ic">🗓️</div><div><div class="num">${Math.round(netYear).toLocaleString('ar-EG')}</div><div class="lbl">صافي السنة (بعد المصروفات)</div></div></div>
+    <div class="stat-card"><div class="stat-ic">🧶</div><div><div class="num">${Math.round(totalMaterialCost).toLocaleString('ar-EG')}</div><div class="lbl">إجمالي تكلفة الخامة</div></div></div>
+    <div class="stat-card ${trueNetProfit<0?'danger':''}"><div class="stat-ic">💎</div><div><div class="num">${Math.round(trueNetProfit).toLocaleString('ar-EG')}</div><div class="lbl">صافي الربح الحقيقي (أجور - خامة - مصروفات)</div></div></div>
   `;
 
   renderAdvancedAnalytics();
@@ -5155,7 +5156,7 @@ function renderDebtsList(){
 
   const totalDebt = rows.reduce((s,r)=>s+r.remaining,0);
   const totalTxt = document.getElementById('totalDebtsTxt');
-  if(totalTxt) totalTxt.textContent = rows.length ? '('+totalDebt.toLocaleString('ar-EG')+' ج.م)' : '';
+  if(totalTxt) totalTxt.textContent = rows.length ? '('+Math.round(totalDebt).toLocaleString('ar-EG')+' ج.م)' : '';
 
   box.innerHTML = rows.length ? rows.map(r=>`
     <div class="card">
