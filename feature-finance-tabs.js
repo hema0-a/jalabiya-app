@@ -3,7 +3,7 @@
   var TABS = [['summary','📊 الملخص'],['debts','🧾 المديونيات'],['payments','💵 الدفعات'],['more','📈 تحليلات']];
   var current = 'summary', allCards = false;
   var BY_ID = {financeStats:'summary', expectedCashflowBox:'summary', monthlyGoalBox:'summary',
-    debtTrackerCard:'debts', debtsList:'debts', debtLimitField:'debts', lastPayments:'payments'};
+    finDebtSplit:'debts', debtTrackerCard:'debts', debtsList:'debts', debtLimitField:'debts', lastPayments:'payments'};
 
   var css = document.createElement('style');
   css.textContent = '#finTabs{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-bottom:12px}'
