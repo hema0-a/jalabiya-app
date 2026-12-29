@@ -77,7 +77,8 @@
     'feature-meas-groups.js',
     'feature-orders-tidy.js',
     'feature-customer-score.js',
-    'feature-deliveries-tidy.js'
+    'feature-deliveries-tidy.js',
+    'feature-finance-tabs.js'
   ];
 
   // ---------- إعادة تشغيل مستمعات DOMContentLoaded / load ----------
