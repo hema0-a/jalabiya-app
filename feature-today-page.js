@@ -6,7 +6,7 @@
 
   var CATS = ['شغل','بيت','عائلة','صحة','أخرى'];
   var REPEATS = {none:'مرة واحدة', day:'يومياً', week:'أسبوعياً', month:'شهرياً'};
-  var showDone = false;
+  var showDone = false, editId = null;
 
   function $(id){ return document.getElementById(id); }
   function tasks(){ if(!Array.isArray(db.tasks)) db.tasks = []; return db.tasks; }
@@ -30,8 +30,30 @@
     add: function(){
       var title = $('tk_title').value.trim(), date = $('tk_date').value || todayStr();
       if(!title){ toast('اكتب المهمة'); return; }
-      tasks().push({id:uid(), title:title, cat:$('tk_cat').value, date:date, time:$('tk_time').value, repeat:$('tk_repeat').value, day:Number(date.slice(8)), done:false});
-      $('tk_title').value = ''; $('tk_time').value = '';
+      var data = {title:title, cat:$('tk_cat').value, date:date, time:$('tk_time').value, repeat:$('tk_repeat').value};
+      var t = editId && find(editId);
+      if(t){
+        // يوم التكرار الشهري يتغير بس لو التاريخ نفسه اتغير
+        if(t.date!==date) t.day = Number(date.slice(8));
+        Object.assign(t, data);
+      } else tasks().push(Object.assign({id:uid(), day:Number(date.slice(8)), done:false}, data));
+      resetForm();
+      saveDB(); render();
+    },
+    edit: function(id){
+      var t = find(id); if(!t) return;
+      editId = id;
+      $('tk_title').value = t.title; $('tk_date').value = t.date; $('tk_time').value = t.time || '';
+      $('tk_cat').value = t.cat; $('tk_repeat').value = t.repeat || 'none';
+      $('tk_save').textContent = '💾 حفظ التعديل'; $('tk_cancel').style.display = '';
+      $('tk_title').focus();
+    },
+    cancel: function(){ resetForm(); },
+    postpone: function(id){
+      var t = find(id); if(!t) return;
+      var before = t.date, tomorrow = plusDays(todayStr(),1);
+      t.date = t.date<tomorrow ? tomorrow : plusDays(t.date,1);
+      setUndo('تأجيل مهمة', function(){ var x = find(id); if(x){ x.date = before; saveDB(); render(); } });
       saveDB(); render();
     },
     done: function(id){
@@ -78,12 +100,21 @@
       'END:VALARM','END:VEVENT','END:VCALENDAR'].filter(Boolean).join('\r\n');
   }
 
+  function resetForm(){
+    editId = null;
+    $('tk_title').value = ''; $('tk_time').value = ''; $('tk_date').value = todayStr();
+    $('tk_cat').selectedIndex = 0; $('tk_repeat').value = 'none';
+    $('tk_save').textContent = '➕ إضافة'; $('tk_cancel').style.display = 'none';
+  }
+
   function taskRow(t){
     var id = "'"+escapeHtml(t.id)+"'";
-    return '<div class="row" style="padding:7px 0;gap:8px;">'
+    return '<div class="row" style="padding:7px 0;gap:8px;flex-wrap:wrap;justify-content:flex-end;">'
       + '<button class="btn sm outline" style="width:auto;margin:0;" aria-label="تم" onclick="todayPage.done('+id+')">'+(t.done?'↩️':'✅')+'</button>'
-      + '<div style="flex:1;'+(t.done?'text-decoration:line-through;':'')+'"><b>'+escapeHtml(t.title)+'</b><div class="meta">'+escapeHtml(t.cat)+' · '+fmtDate(t.date)+(t.time ? ' · 🕒 '+escapeHtml(t.time) : '')
+      + '<div style="flex:1;min-width:60%;'+(t.done?'text-decoration:line-through;':'')+'"><b>'+escapeHtml(t.title)+'</b><div class="meta">'+escapeHtml(t.cat)+' · '+fmtDate(t.date)+(t.time ? ' · 🕒 '+escapeHtml(t.time) : '')
       + (t.repeat && t.repeat!=='none' ? ' · 🔁 '+REPEATS[t.repeat] : '')+'</div></div>'
+      + (t.done ? '' : '<button class="btn sm outline" style="width:auto;margin:0;" aria-label="تعديل" onclick="todayPage.edit('+id+')">✏️</button>'
+        + '<button class="btn sm outline" style="width:auto;margin:0;" aria-label="تأجيل للغد" onclick="todayPage.postpone('+id+')">⏭️</button>')
       + (t.done ? '' : '<button class="btn sm outline" style="width:auto;margin:0;" aria-label="أضف لتقويم الهاتف" onclick="todayPage.calendar('+id+')">📆</button>')
       + '<button class="btn sm outline" style="width:auto;margin:0;" aria-label="حذف" onclick="todayPage.remove('+id+')">🗑️</button></div>';
   }
@@ -156,7 +187,8 @@
       + '<div class="field"><label>الوقت (اختياري)</label><input id="tk_time" type="time"></div>'
       + '<div class="field"><label>التصنيف</label><select id="tk_cat">'+options(CATS.map(function(c){ return [c,c]; }))+'</select></div>'
       + '<div class="field"><label>التكرار</label><select id="tk_repeat">'+options(Object.keys(REPEATS).map(function(k){ return [k,REPEATS[k]]; }))+'</select></div>'
-      + '<button class="btn accent" onclick="todayPage.add()">➕ إضافة</button></div><div id="todayBody"></div>';
+      + '<button class="btn accent" id="tk_save" onclick="todayPage.add()">➕ إضافة</button>'
+      + '<button class="btn outline" id="tk_cancel" style="display:none" onclick="todayPage.cancel()">إلغاء التعديل</button></div><div id="todayBody"></div>';
     home.parentElement.appendChild(page);
     $('tk_date').value = todayStr();
 
