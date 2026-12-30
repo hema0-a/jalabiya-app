@@ -34,7 +34,8 @@
     const income = (db.payments||[]).filter(p=>p.date && p.date.slice(0,4)===year).reduce((s,p)=>s+Number(p.amount||0),0);
     const materialCosts = (db.orders||[]).filter(o=>o.dateReceived && o.dateReceived.slice(0,4)===year).reduce((s,o)=>s+Number(o.materialCost||0),0);
     const workerPay = (db.workerPayments||[]).filter(p=>p.date && p.date.slice(0,4)===year).reduce((s,p)=>s+Number(p.amount||0),0);
-    return Math.max(0, income - materialCosts - workerPay);
+    const shop = (db.expenses||[]).filter(e=>e.date && e.date.slice(0,4)===year).reduce((s,e)=>s+Number(e.amount||0),0);
+    return Math.max(0, income - materialCosts - workerPay - shop);
   }
 
   function upsertNetWorthHistory(){
@@ -90,7 +91,7 @@
       </div>
       <div class="card" style="margin-top:8px;">
         <h3>📐 جيوب الاستثمار مقابل ربح السنة</h3>
-        <div class="meta" style="margin-bottom:6px;">صافي ربح السنة التقديري: ${Math.round(profitYear).toLocaleString('ar-EG')} ج.م (مقبوضات − تكلفة خامة − مستحقات عمال)</div>
+        <div class="meta" style="margin-bottom:6px;">صافي ربح السنة التقديري: ${Math.round(profitYear).toLocaleString('ar-EG')} ج.م (مقبوضات − تكلفة خامة − أجور عمال − مصروفات)</div>
         ${bucketsHtml}
       </div>
     `;

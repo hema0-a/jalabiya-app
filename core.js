@@ -1150,6 +1150,10 @@ function orderTotal(o){
   return Math.max(0, sub - discount + tax);
 }
 function orderRemaining(o){ return orderTotal(o) - (Number(o.paid)||0); }
+// أجور العمال المدفوعة في فترة (شهر 'YYYY-MM' أو سنة 'YYYY'، ومن غير فترة = الكل). بتتخصم من الصافي.
+function workerWagesTotal(prefix){
+  return (db.workerPayments||[]).filter(p=>String(p.date||'').startsWith(prefix||'')).reduce((s,p)=>s+Number(p.amount||0),0);
+}
 
 /* ============================================================
    سجل النشاط — يسجل كل عملية مهمة مع التاريخ والوقت
@@ -1819,7 +1823,7 @@ function renderHome(){
   const inProgress = db.orders.filter(o=>o.status!=='تم التسليم').length;
   const today = todayStr();
   const revenueToday = db.payments.filter(p=>p.date===today).reduce((s,p)=>s+Number(p.amount||0),0);
-  const totalRemaining = db.orders.reduce((s,o)=>s+orderRemaining(o),0);
+  const totalRemaining = db.orders.reduce((s,o)=>s+Math.max(0,orderRemaining(o)),0);
 
   // بيانات آخر 7 أيام (طلبات مستلمة / إيراد يومي) عشان الرسم البياني الصغير في البطاقات
   const last7Days = [];
@@ -3943,14 +3947,14 @@ function renderFinance(){
 
   const collectedMonth = db.payments.filter(p=>p.date.slice(0,7)===yearMonth).reduce((s,p)=>s+Number(p.amount||0),0);
   const expensesMonth = db.expenses.filter(e=>e.date.slice(0,7)===yearMonth).reduce((s,e)=>s+Number(e.amount||0),0);
-  const netMonth = collectedMonth-expensesMonth;
+  const netMonth = collectedMonth-expensesMonth-workerWagesTotal(yearMonth);
 
   const collectedYear = db.payments.filter(p=>p.date.slice(0,4)===year).reduce((s,p)=>s+Number(p.amount||0),0);
   const expensesYear = db.expenses.filter(e=>e.date.slice(0,4)===year).reduce((s,e)=>s+Number(e.amount||0),0);
-  const netYear = collectedYear-expensesYear;
+  const netYear = collectedYear-expensesYear-workerWagesTotal(year);
 
   const totalMaterialCost = db.orders.reduce((s,o)=>s+(Number(o.materialCost)||0),0);
-  const trueNetProfit = totalFees - totalMaterialCost - db.expenses.reduce((s,e)=>s+Number(e.amount||0),0);
+  const trueNetProfit = totalFees - totalMaterialCost - db.expenses.reduce((s,e)=>s+Number(e.amount||0),0) - workerWagesTotal();
 
   document.getElementById('financeStats').innerHTML = `
     <div class="stat-card"><div class="stat-ic">💰</div><div><div class="num">${Math.round(revenueToday).toLocaleString('ar-EG')}</div><div class="lbl">إيراد اليوم</div></div></div>
@@ -3958,10 +3962,10 @@ function renderFinance(){
     <div class="stat-card"><div class="stat-ic">🧵</div><div><div class="num">${Math.round(totalFees).toLocaleString('ar-EG')}</div><div class="lbl">إجمالي أجور التفصيل</div></div></div>
     <div class="stat-card"><div class="stat-ic">✅</div><div><div class="num">${Math.round(totalCollected).toLocaleString('ar-EG')}</div><div class="lbl">إجمالي المحصّل</div></div></div>
     <div class="stat-card danger"><div class="stat-ic">⏳</div><div><div class="num">${Math.round(totalRemaining).toLocaleString('ar-EG')}</div><div class="lbl">إجمالي المتبقي</div></div></div>
-    <div class="stat-card ${netMonth<0?'danger':''}"><div class="stat-ic">📆</div><div><div class="num">${Math.round(netMonth).toLocaleString('ar-EG')}</div><div class="lbl">صافي الشهر (بعد المصروفات)</div></div></div>
-    <div class="stat-card ${netYear<0?'danger':''}"><div class="stat-ic">🗓️</div><div><div class="num">${Math.round(netYear).toLocaleString('ar-EG')}</div><div class="lbl">صافي السنة (بعد المصروفات)</div></div></div>
+    <div class="stat-card ${netMonth<0?'danger':''}"><div class="stat-ic">📆</div><div><div class="num">${Math.round(netMonth).toLocaleString('ar-EG')}</div><div class="lbl">صافي الشهر (بعد المصروفات والأجور)</div></div></div>
+    <div class="stat-card ${netYear<0?'danger':''}"><div class="stat-ic">🗓️</div><div><div class="num">${Math.round(netYear).toLocaleString('ar-EG')}</div><div class="lbl">صافي السنة (بعد المصروفات والأجور)</div></div></div>
     <div class="stat-card"><div class="stat-ic">🧶</div><div><div class="num">${Math.round(totalMaterialCost).toLocaleString('ar-EG')}</div><div class="lbl">إجمالي تكلفة الخامة</div></div></div>
-    <div class="stat-card ${trueNetProfit<0?'danger':''}"><div class="stat-ic">💎</div><div><div class="num">${Math.round(trueNetProfit).toLocaleString('ar-EG')}</div><div class="lbl">صافي الربح الحقيقي (أجور - خامة - مصروفات)</div></div></div>
+    <div class="stat-card ${trueNetProfit<0?'danger':''}"><div class="stat-ic">💎</div><div><div class="num">${Math.round(trueNetProfit).toLocaleString('ar-EG')}</div><div class="lbl">صافي الربح الحقيقي (قيمة الطلبات − خامة − مصروفات − أجور العمال)</div></div></div>
   `;
 
   renderAdvancedAnalytics();
@@ -5523,12 +5527,14 @@ function renderMonthlyReport(){
   const ordersDelivered = db.orders.filter(o=>o.deliveredDate && o.deliveredDate.slice(0,7)===month).length;
   const collected = db.payments.filter(p=>p.date.slice(0,7)===month).reduce((s,p)=>s+Number(p.amount||0),0);
   const expenses = db.expenses.filter(e=>e.date.slice(0,7)===month).reduce((s,e)=>s+Number(e.amount||0),0);
-  const net = collected-expenses;
+  const wages = workerWagesTotal(month);
+  const net = collected-expenses-wages;
   document.getElementById('monthlyReportBody').innerHTML = `
     <div class="meta">📥 طلبات استُلمت هذا الشهر: <b>${ordersReceived}</b></div>
     <div class="meta">📤 طلبات تم تسليمها هذا الشهر: <b>${ordersDelivered}</b></div>
     <div class="meta">💰 المحصَّل: <b>${collected.toLocaleString('ar-EG')} ج.م</b></div>
     <div class="meta">🧵 المصروفات: <b style="color:var(--danger)">${expenses.toLocaleString('ar-EG')} ج.م</b></div>
+    <div class="meta">👷 أجور العمال: <b style="color:var(--danger)">${wages.toLocaleString('ar-EG')} ج.م</b></div>
     <hr class="sep">
     <div class="row"><h3>الصافي</h3><b style="color:${net<0?'var(--danger)':'var(--ok)'};font-size:17px;">${net.toLocaleString('ar-EG')} ج.م</b></div>
   `;
@@ -5543,7 +5549,8 @@ function printMonthlyReport(){
   const collected = db.payments.filter(p=>p.date.slice(0,7)===month).reduce((s,p)=>s+Number(p.amount||0),0);
   const expensesList = db.expenses.filter(e=>e.date.slice(0,7)===month);
   const expenses = expensesList.reduce((s,e)=>s+Number(e.amount||0),0);
-  const net = collected-expenses;
+  const wages = workerWagesTotal(month);
+  const net = collected-expenses-wages;
   const html = `
     <html dir="rtl" lang="ar"><head><meta charset="UTF-8"><title>تقرير ${label}</title>
     <style>
@@ -5562,6 +5569,7 @@ function printMonthlyReport(){
         <tr><td class="lbl">طلبات تم تسليمها</td><td class="val">${ordersDelivered}</td></tr>
         <tr><td class="lbl">إجمالي المحصَّل</td><td class="val">${collected.toLocaleString('ar-EG')} ج.م</td></tr>
         <tr><td class="lbl">إجمالي المصروفات</td><td class="val">${expenses.toLocaleString('ar-EG')} ج.م</td></tr>
+        <tr><td class="lbl">أجور العمال</td><td class="val">${wages.toLocaleString('ar-EG')} ج.م</td></tr>
         <tr class="total-row"><td class="lbl">الصافي</td><td class="val">${net.toLocaleString('ar-EG')} ج.م</td></tr>
       </table>
       ${expensesList.length?`<h2>🧵 تفاصيل المصروفات</h2><table>${expensesList.map(e=>`<tr><td class="lbl">${escapeHtml(e.desc)} (${fmtDate(e.date)})</td><td class="val">${Number(e.amount).toLocaleString('ar-EG')} ج.م</td></tr>`).join('')}</table>`:''}
@@ -6592,7 +6600,7 @@ function recalculateAllDeliveryDates(){
     const ym = currentYM();
     const income = (db.payments||[]).filter(p=>(p.date||'').slice(0,7)===ym).reduce((s,p)=>s+Number(p.amount||0),0);
     const spend = (db.expenses||[]).filter(e=>(e.date||'').slice(0,7)===ym).reduce((s,e)=>s+Number(e.amount||0),0);
-    box.innerHTML = '<div class="row"><h3>📊 الصحة المالية (هذا الشهر)</h3></div><div class="meta">المحصّل: '+income.toLocaleString('ar-EG')+' | مصروفات الورشة: '+spend.toLocaleString('ar-EG')+' | الصافي: <b>'+(income-spend).toLocaleString('ar-EG')+'</b> ج.م</div>';
+    box.innerHTML = '<div class="row"><h3>📊 الصحة المالية (هذا الشهر)</h3></div><div class="meta">المحصّل: '+income.toLocaleString('ar-EG')+' | مصروفات الورشة: '+spend.toLocaleString('ar-EG')+' | الصافي: <b>'+(income-spend-workerWagesTotal(ym)).toLocaleString('ar-EG')+'</b> ج.م</div>';
   });
 })();
 

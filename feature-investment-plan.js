@@ -51,8 +51,12 @@
   function surplusParts(ym){
     const sumOf = list => (list||[]).filter(e=>String(e.date||'').slice(0,7)===ym).reduce((t,e)=>t+Number(e.amount||0),0);
     const income = monthRevenueLocal(ym);
-    const required = requiredMonthlyLocal();
-    const house = houseExpensesTotalForYM(ym);
+    // «المطلوب شهرياً» فيه متوسط مصروف البيت، فنشيله منه علشان البيت ما يتخصمش مرتين،
+    // ونخصم الأكبر من: المصروف الفعلي للشهر أو متوسط آخر ٣٠ يوم (أول الشهر الفعلي بيكون قليل)
+    let houseAvg = 0;
+    try{ houseAvg = calcRequiredDailyCapacity().housePerDay*30 || 0; }catch(e){}
+    const required = Math.max(0, requiredMonthlyLocal() - houseAvg);
+    const house = Math.max(houseExpensesTotalForYM(ym), houseAvg);
     const shop = sumOf(db.expenses);
     const wages = sumOf(db.workerPayments);
     return {income, required, house, shop, wages, net: income-required-house-shop-wages};
@@ -66,7 +70,7 @@
     const money = v => Math.round(v).toLocaleString('ar-EG')+' ج.م';
     const row = (label, v) => `<div class="row" style="padding:3px 0;"><span class="meta">${label}</span><b>${money(v)}</b></div>`;
     return `<details class="card" style="margin-bottom:8px;"><summary style="cursor:pointer;font-weight:700;">🧮 فائض الشهر ده: ${money(Math.max(0,p.net-done))}</summary>
-      ${row('اتقبض', p.income)}${row('− مصروفات الورشة', p.shop)}${row('− أجور العمال المدفوعة', p.wages)}${row('− الالتزامات الشهرية', p.required)}${row('− مصروف البيت', p.house)}${done?row('− اتوزّع قبل كده', done):''}
+      ${row('اتقبض', p.income)}${row('− مصروفات الورشة', p.shop)}${row('− أجور العمال المدفوعة', p.wages)}${row('− الالتزامات الشهرية', p.required)}${row('− مصروف البيت (الفعلي أو المتوسط، الأكبر)', p.house)}${done?row('− اتوزّع قبل كده', done):''}
       ${p.net<0?'<div class="meta" style="color:var(--danger);">⚠️ اللي خرج الشهر ده أكبر من اللي دخل</div>':''}
       <div class="meta">لو بتسجل أجر العامل كمصروف ورشة كمان، هيتخصم مرتين.</div></details>`;
   }

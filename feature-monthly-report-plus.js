@@ -46,7 +46,7 @@
     var expenses = sum(expM, function (e) { return num(e.amount); });
     return {
       m: m, received: received, delivered: delivered, payM: payM, expM: expM,
-      collected: collected, expenses: expenses, net: collected - expenses,
+      collected: collected, expenses: expenses, wages: workerWagesTotal(m), net: collected - expenses - workerWagesTotal(m),
       ordersValue: sum(received, function (o) { return orderTotal(o); })
     };
   }
@@ -113,6 +113,7 @@
       '<tr class="meta"><td></td><td style="text-align:end">هذا الشهر</td><td style="text-align:end">السابق</td><td style="text-align:end">التغيّر</td></tr>' +
       compareRow('💰 المحصَّل', s.collected, p.collected, true, true) +
       compareRow('🧵 المصروفات', s.expenses, p.expenses, false, true) +
+      compareRow('👷 أجور العمال', s.wages, p.wages, false, true) +
       compareRow('الصافي', s.net, p.net, true, true) +
       compareRow('📥 طلبات مستلمة', s.received.length, p.received.length, true, false) + '</table>';
     if (tc.length) {
@@ -146,6 +147,7 @@
     t.push('📤 طلبات مسلّمة: ' + s.delivered.length);
     t.push('💰 المحصَّل: ' + money(s.collected) + ' ج.م' + deltaText(s.collected, p.collected));
     t.push('🧵 المصروفات: ' + money(s.expenses) + ' ج.م' + deltaText(s.expenses, p.expenses));
+    t.push('👷 أجور العمال: ' + money(s.wages) + ' ج.م' + deltaText(s.wages, p.wages));
     t.push('✅ الصافي: ' + money(s.net) + ' ج.م' + deltaText(s.net, p.net));
     if (tc.length) { t.push(''); t.push('🏆 أعلى العملاء دفعًا:'); tc.forEach(function (c, i) { t.push((i + 1) + ') ' + c.name + ' — ' + money(c.total) + ' ج.م'); }); }
     if (ti.length) { t.push(''); t.push('🧵 أكثر الأصناف طلبًا:'); ti.forEach(function (x, i) { t.push((i + 1) + ') ' + x.type + ' — ' + x.qty); }); }
@@ -176,6 +178,7 @@
     out.push('');
     out.push(['', '', '', csvCell('إجمالي الإيرادات', false), s.collected].join(','));
     out.push(['', '', '', csvCell('إجمالي المصروفات', false), -s.expenses].join(','));
+    out.push(['', '', '', csvCell('إجمالي أجور العمال', false), -s.wages].join(','));
     out.push(['', '', '', csvCell('الصافي', false), s.net].join(','));
     return '\uFEFF' + out.join('\r\n');
   }
@@ -219,6 +222,7 @@
       row('قيمة الطلبات المستلمة', money(s.ordersValue) + ' ج.م') +
       row('إجمالي المحصَّل', money(s.collected) + ' ج.م' + plain(s.collected, p.collected)) +
       row('إجمالي المصروفات', money(s.expenses) + ' ج.م' + plain(s.expenses, p.expenses)) +
+      row('أجور العمال', money(s.wages) + ' ج.م' + plain(s.wages, p.wages)) +
       '<tr class="total-row"><td class="lbl">الصافي</td><td class="val">' + money(s.net) + ' ج.م' + plain(s.net, p.net) + '</td></tr></table>' +
       (tc.length ? '<h2>🏆 أعلى العملاء دفعًا</h2><table>' + tc.map(function (c) { return row(esc(c.name), money(c.total) + ' ج.م'); }).join('') + '</table>' : '') +
       (ti.length ? '<h2>🧵 أكثر الأصناف طلبًا</h2><table>' + ti.map(function (x) { return row(esc(x.type), x.qty.toLocaleString('ar-EG')); }).join('') + '</table>' : '') +

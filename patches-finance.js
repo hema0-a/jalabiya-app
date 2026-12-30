@@ -71,14 +71,14 @@
       var today = todayStr();
       var in7 = new Date();
       in7.setDate(in7.getDate() + 7);
-      var in7Str = in7.toISOString().slice(0, 10);
+      var in7Str = localYMD(in7);
       var upcoming = db.orders.filter(function(o) {
         return o.status !== 'تم التسليم' && o.dateDelivery &&
           o.dateDelivery >= today && o.dateDelivery <= in7Str;
       });
-      var expectedTotal = upcoming.reduce(function(s, o) { return s + orderRemaining(o); }, 0);
+      var expectedTotal = upcoming.reduce(function(s, o) { return s + Math.max(0, orderRemaining(o)); }, 0);
       var noDeposit = upcoming.filter(function(o) { return (Number(o.paid) || 0) === 0; });
-      var noDepositAmount = noDeposit.reduce(function(s, o) { return s + orderRemaining(o); }, 0);
+      var noDepositAmount = noDeposit.reduce(function(s, o) { return s + Math.max(0, orderRemaining(o)); }, 0);
       var owed = dueWithinDays(7);
       var net = expectedTotal - owed.total;
 
@@ -403,9 +403,8 @@
     }, 0);
 
     var totalOwedToYou = safe(function() {
-      var totalFees = (db.orders || []).reduce(function(s, o) { return s + orderTotal(o); }, 0);
-      var totalCollected = (db.payments || []).reduce(function(s, p) { return s + Number(p.amount || 0); }, 0);
-      return totalFees - totalCollected;
+      // نفس أساس صفحة المالية: المتبقي على كل طلب، والزيادة في طلب ما تنقصش غيره
+      return (db.orders || []).reduce(function(s, o) { return s + Math.max(0, orderRemaining(o)); }, 0);
     }, 0);
 
     var netPosition = totalOwedToYou - totalDebt;

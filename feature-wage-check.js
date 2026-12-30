@@ -40,9 +40,9 @@
     var r = analyze(todayStr().slice(0,7));
     if(!r.total){ box.innerHTML = ''; return; }
     var html = '<div class="card" style="margin-bottom:10px;"><b>👷 أجور العمال المدفوعة هذا الشهر: '+money(r.total)+'</b>';
-    if(r.notInExpenses>0) html += '<div class="meta">منها '+money(r.notInExpenses)+' غير مسجلة في المصروفات، و«صافي الشهر» لا يخصمها.</div>';
+    if(r.notInExpenses>0) html += '<div class="meta">منها '+money(r.notInExpenses)+' غير مسجلة في المصروفات، و«صافي الشهر» بيخصمها.</div>';
     if(r.dups.length){
-      html += '<div class="meta" style="color:var(--danger);">⚠️ قد تكون مسجلة أيضاً كمصروف (صفحة الاستثمار تخصمها مرتين). راجعها:</div>'
+      html += '<div class="meta" style="color:var(--danger);">⚠️ قد تكون مسجلة أيضاً كمصروف (فتتخصم مرتين من الصافي). راجعها:</div>'
         + r.dups.map(function(d){ return '<div class="meta">• '+escapeHtml(d.name)+' — '+money(d.amount)+' — «'+escapeHtml(d.expense.desc)+'» ('+fmtDate(d.expense.date)+')</div>'; }).join('');
     }
     box.innerHTML = html + '</div>';
