@@ -179,20 +179,45 @@
     if(amount<=0 || amount>b.balance){ toast('أدخل مبلغ صحيح لا يتعدى الرصيد'); return; }
     b.balance -= amount;
     upsertBucketHistory(b);
-    db.investmentWithdrawals.unshift({id:uid(), bucketId, amount, note, date:todayStr()});
+    const wd = {id:uid(), bucketId, amount, note, date:todayStr()}, invId = b.linkInventory ? uid() : null;
+    db.investmentWithdrawals.unshift(wd);
     if(db.investmentWithdrawals.length>80) db.investmentWithdrawals = db.investmentWithdrawals.slice(0,80);
     if(b.linkInventory){
       if(typeof db.inventoryValue !== 'number') db.inventoryValue = 0;
       if(!Array.isArray(db.inventoryLog)) db.inventoryLog = [];
       db.inventoryValue += amount;
-      db.inventoryLog.unshift({id:uid(), type:'in', amount, note:`ترحيل من جيب استثمار: ${b.name}`, date:todayStr(), ts:Date.now()});
+      db.inventoryLog.unshift({id:invId, type:'in', amount, note:`ترحيل من جيب استثمار: ${b.name}`, date:todayStr(), ts:Date.now()});
     }
+    setUndo('سحب من جيب', ()=>{
+      const x = db.investmentBuckets.find(y=>y.id===bucketId);
+      if(!x || !db.investmentWithdrawals.some(y=>y.id===wd.id)) return;
+      x.balance = (Number(x.balance)||0) + amount;
+      upsertBucketHistory(x);
+      db.investmentWithdrawals = db.investmentWithdrawals.filter(y=>y.id!==wd.id);
+      if(invId){
+        db.inventoryValue -= amount;
+        db.inventoryLog = db.inventoryLog.filter(y=>y.id!==invId);
+      }
+      saveDB(); renderInvestmentPage();
+      if(typeof renderInventoryCard==='function') renderInventoryCard();
+    });
     saveDB();
     closeModal();
     toast('✅ اتسجل السحب');
     renderInvestmentPage();
     if(typeof renderInventoryCard==='function') renderInventoryCard();
   };
+
+  /* ---------- سجل السحب ---------- */
+  function withdrawalsHtml(bucketId){
+    const list = (db.investmentWithdrawals||[]).filter(x=>x.bucketId===bucketId);
+    if(!list.length) return '';
+    const money = v => Math.round(v).toLocaleString('ar-EG')+' ج.م';
+    return `<details style="margin-top:6px;"><summary style="cursor:pointer;font-weight:700;">📜 سجل السحب (${list.length.toLocaleString('ar-EG')})</summary>`
+      + list.slice(0,10).map(x=>`<div class="row" style="padding:3px 0;"><span class="meta">${fmtDate(x.date)}${x.note?' — '+escapeHtml(x.note):''}</span><b>${money(x.amount)}</b></div>`).join('')
+      + (list.length>10?'<div class="meta">يظهر آخر 10 عمليات</div>':'')
+      + '</details>';
+  }
 
   /* ---------- 3) Sparkline بسيط ---------- */
   function sparklineSvg(history, color){
@@ -246,7 +271,9 @@
             <div style="position:relative;height:8px;border-radius:99px;background:var(--card-alt);overflow:hidden;margin-top:6px;">
               <div style="position:absolute;inset-inline-start:0;top:0;bottom:0;width:${progress}%;background:${b.color};border-radius:99px;"></div>
             </div>` : ''}
+          ${b.targetAmount>0 ? `<div class="meta">${b.balance>=b.targetAmount?'🎯 وصلت للهدف':`باقي للهدف: ${Math.round(b.targetAmount-b.balance).toLocaleString('ar-EG')} ج.م`}</div>` : ''}
           ${sparklineSvg(b.history, b.color)}
+          ${withdrawalsHtml(b.id)}
           <div class="btn-row" style="margin-top:6px;">
             <button class="btn sm outline" onclick="openWithdrawModal('${b.id}')">➖ سحب</button>
             <button class="btn sm secondary" onclick="openInvestmentBucketModal('${b.id}')">✏️ تعديل</button>
