@@ -80,7 +80,8 @@
     'feature-deliveries-tidy.js',
     'feature-finance-tabs.js',
     'feature-harmony.js',
-    'feature-workers-plus.js'
+    'feature-workers-plus.js',
+    'feature-wage-check.js'
   ];
 
   // ---------- إعادة تشغيل مستمعات DOMContentLoaded / load ----------

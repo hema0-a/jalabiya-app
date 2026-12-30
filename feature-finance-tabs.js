@@ -2,7 +2,7 @@
 (function(){
   var TABS = [['summary','📊 الملخص'],['debts','🧾 المديونيات'],['payments','💵 الدفعات'],['more','📈 تحليلات']];
   var current = 'summary', allCards = false;
-  var BY_ID = {financeStats:'summary', expectedCashflowBox:'summary', monthlyGoalBox:'summary',
+  var BY_ID = {financeStats:'summary', expectedCashflowBox:'summary', monthlyGoalBox:'summary', wageCheckBox:'summary',
     finDebtSplit:'debts', debtTrackerCard:'debts', debtsList:'debts', debtLimitField:'debts', lastPayments:'payments'};
 
   var css = document.createElement('style');
