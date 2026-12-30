@@ -342,15 +342,21 @@
     const d = new Date();
     if(period==='week') return localYMD(new Date(d.getFullYear(), d.getMonth(), d.getDate()-6));
     if(period==='month') return localYMD(new Date(d.getFullYear(), d.getMonth(), 1));
+    if(period==='prev') return localYMD(new Date(d.getFullYear(), d.getMonth()-1, 1));
     return '';
   }
+  // آخر يوم في الفترة (للشهر السابق بس)
+  function periodEnd(period){
+    const d = new Date();
+    return period==='prev' ? localYMD(new Date(d.getFullYear(), d.getMonth(), 0)) : '';
+  }
   function statementText(w, period){
-    const from = periodStart(period), inRange = d => !from || (d||'')>=from;
+    const from = periodStart(period), to = periodEnd(period), inRange = d => (!from || (d||'')>=from) && (!to || (d||'')<=to);
     const due = calcWorkerDue(w);
     const paysPieces = w.payType==='piece' || w.payType==='both';
     const lines = workerPieceLines(w).filter(x=>inRange(x.o.dateReceived));
     const pays = db.workerPayments.filter(p=>p.workerId===w.id && inRange(p.date));
-    const out = ['كشف حساب: '+w.name, {week:'آخر 7 أيام', month:'الشهر الحالي', all:'من البداية'}[period]];
+    const out = ['كشف حساب: '+w.name, {week:'آخر 7 أيام', month:'الشهر الحالي', prev:'الشهر السابق', all:'من البداية'}[period]];
     if(paysPieces){
       out.push('', 'الشغل (حسب تاريخ استلام الطلب):');
       lines.forEach(x=>{ const c = customerById(x.o.customerId); out.push(fmtDate(x.o.dateReceived)+' — '+(c?c.name:'عميل محذوف')+':'+(x.estimated?' (تقديري)':'')); x.parts.forEach(p=>out.push('   '+p.type+': '+qtyText(p.qty)+' × '+money(p.rate)+' = '+money(p.qty*p.rate))); });
@@ -374,11 +380,18 @@
     const pays = db.workerPayments.filter(p=>p.workerId===w.id).slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''));
     window.__statementText = statementText(w, period);
     openModal(`<h3>📄 كشف ${escapeHtml(w.name)}</h3>
-      <div class="btn-row">${tab('week','أسبوع')}${tab('month','الشهر')}${tab('all','الكل')}</div>
+      <div class="btn-row">${tab('week','أسبوع')}${tab('month','الشهر')}${tab('prev','الشهر السابق')}${tab('all','الكل')}</div>
       <div id="workerStatementText" style="white-space:pre-wrap;margin:10px 0;">${escapeHtml(window.__statementText)}</div>
       <button class="btn" onclick="window.open('https://wa.me/?text='+encodeURIComponent(window.__statementText))">📲 إرسال واتساب</button>
+      <button class="btn secondary" onclick="printWorkerStatement('${w.id}')">🖨️ طباعة الكشف</button>
       <h3 style="margin-top:14px;">سجل الدفعات</h3>
       ${pays.map(p=>`<div class="row" style="margin-bottom:6px;"><span>${fmtDate(p.date)} — ${money(p.amount)}</span><button class="btn sm danger" onclick="deleteWorkerPayment('${p.id}','${period}')">حذف</button></div>`).join('') || '<div class="meta">لا توجد دفعات</div>'}`);
+  };
+  window.printWorkerStatement = function(workerId){
+    const w = db.workers.find(x=>x.id===workerId); if(!w) return;
+    openPrintWindow('<html dir="rtl" lang="ar"><head><meta charset="UTF-8"><title>كشف حساب</title></head>'
+      + '<body style="font-family:sans-serif;padding:16px;"><div style="white-space:pre-wrap;line-height:1.8;">'
+      + escapeHtml(window.__statementText) + '</div></body></html>', 'كشف_عامل_'+w.name);
   };
   window.deleteWorkerPayment = async function(paymentId, period){
     const p = db.workerPayments.find(x=>x.id===paymentId); if(!p) return;
