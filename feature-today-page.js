@@ -183,6 +183,23 @@
     box.innerHTML = html;
   }
 
+  // المهام في البحث الشامل بالرئيسية: بنضيفها تحت نتايج العملاء والطلبات من غير ما نغيّر البحث نفسه
+  function norm(s){ return String(s||'').toLowerCase().replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي'); }
+  function searchTasks(){
+    var input = $('globalSearch'), box = $('globalSearchResults');
+    if(!input || !box || $('taskHits') || window.userRole==='receptionist' || window.userRole==='manager') return;
+    var q = norm(input.value.trim());
+    if(!q) return;
+    var hits = (db.tasks||[]).filter(function(t){ return norm(t.title+' '+t.cat).indexOf(q)>=0; }).slice(0,8);
+    if(!hits.length) return;
+    var empty = box.querySelector('.empty-msg'); if(empty) empty.remove();
+    var el = document.createElement('div'); el.id = 'taskHits';
+    el.innerHTML = '<div class="section-title">✅ مهام ('+hits.length.toLocaleString('ar-EG')+')</div>'
+      + hits.map(function(t){ return '<div class="card" style="cursor:pointer;" onclick="showPage(\'today\')"><b>'+escapeHtml(t.title)+'</b><div class="meta">'
+        + escapeHtml(t.cat)+' · '+fmtDate(t.date)+(t.done?' · منجزة':'')+'</div></div>'; }).join('');
+    box.appendChild(el);
+  }
+
   function options(list){ return list.map(function(o){ return '<option value="'+o[0]+'">'+o[1]+'</option>'; }).join(''); }
 
   function init(){
@@ -223,6 +240,8 @@
       return r;
     };
     badge();
+    var results = $('globalSearchResults');
+    if(results) new MutationObserver(searchTasks).observe(results, {childList:true});
     // لو البيانات اتحملت بعدنا، أو اليوم اتغير والتطبيق مفتوح
     setTimeout(badge, 2000); setInterval(badge, 60000);
   }
