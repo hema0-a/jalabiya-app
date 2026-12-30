@@ -1934,6 +1934,15 @@ function openPrintWindow(html, filename){
    العملاء
    ============================================================ */
 let vipOnlyFilter = false;
+let debtOnlyFilter = false;
+function toggleDebtOnly(){
+  debtOnlyFilter = !debtOnlyFilter;
+  const btn = document.getElementById('debtFilterBtn');
+  btn.style.background = debtOnlyFilter ? 'var(--accent)' : '';
+  btn.style.color = debtOnlyFilter ? '#fff' : '';
+  btn.style.borderColor = debtOnlyFilter ? 'var(--accent)' : '';
+  renderCustomers();
+}
 function toggleVipOnly(){
   vipOnlyFilter = !vipOnlyFilter;
   const btn = document.getElementById('vipFilterBtn');
@@ -1965,7 +1974,13 @@ function renderCustomers(){
       return b.ordersCount-a.ordersCount;
     });
   if(vipOnlyFilter) list = list.filter(({ordersCount})=>ordersCount>=vipThreshold);
-  const customersSigNow = q+'|'+vipOnlyFilter;
+  // الباقي على كل عميل (نفس أساس صفحة المالية)، والأكبر أولاً
+  const debtById = {};
+  if(debtOnlyFilter){
+    db.orders.forEach(o=>{ debtById[o.customerId] = (debtById[o.customerId]||0) + Math.max(0, orderRemaining(o)); });
+    list = list.filter(({c})=>debtById[c.id]>0).sort((a,b)=>debtById[b.c.id]-debtById[a.c.id]);
+  }
+  const customersSigNow = q+'|'+vipOnlyFilter+'|'+debtOnlyFilter;
   if(customersSigNow!==customersSig){ customersSig = customersSigNow; customersShown = CUSTOMERS_PAGE; }
   const customersTotalCount = list.length;
   const customersVisible = list.length>customersShown ? list.slice(0, customersShown) : list;
@@ -1977,6 +1992,7 @@ function renderCustomers(){
         <span class="meta">${ordersCount} طلب</span>
       </div>
       <div class="meta">📞 ${escapeHtml(c.phone||'-')}</div>
+      ${debtOnlyFilter?`<div class="meta" style="color:var(--danger);font-weight:700;">💰 عليه باقي: ${Math.round(debtById[c.id]).toLocaleString('ar-EG')} ج.م</div>`:''}
       ${c.family?`<div class="meta" style="cursor:pointer;" onclick="document.getElementById('custSearch').value='${escapeHtml(c.family.replace(/'/g,"\\'"))}'; renderCustomers();">👪 عائلة ${escapeHtml(c.family)} <span style="text-decoration:underline;">(عرض الكل)</span></div>`:''}
       <div class="meas-row">
         <span class="meas-chip m-length">📏 <span class="meas-lbl">الطول</span> ${c.length||'-'}</span>
