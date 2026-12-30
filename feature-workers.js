@@ -78,10 +78,14 @@
     const pieces = lines.reduce((s,x)=>s+x.qty,0);
     const pieceDue = w.payType==='piece' || w.payType==='both' ? lines.reduce((s,x)=>s+x.amount,0) : 0;
     const monthlyDue = w.payType==='monthly' || w.payType==='both' ? (Number(w.monthlySalary)||0) : 0;
-    const totalEarned = pieceDue + monthlyDue;
+    const adjust = (db.workerAdjustments||[]).filter(a=>a.workerId===w.id)
+      .reduce((s,a)=>s+(a.kind==='deduct'?-1:1)*(Number(a.amount)||0),0);
+    const totalEarned = pieceDue + monthlyDue + adjust;
     const paid = workerPaidTotal(w.id);
     return {pieces, pieceDue, monthlyDue, totalEarned, paid, remaining: totalEarned-paid};
   }
+
+  window.calcWorkerDue = calcWorkerDue;
 
   /* ---------- 2) ربط الطلبات بالعمال ---------- */
   function typeNames(w){
@@ -353,7 +357,12 @@
       out.push('مجموع الشغل: '+money(lines.reduce((s,x)=>s+x.amount,0)));
     }
     out.push('', 'الدفعات:');
-    pays.forEach(p=>out.push(fmtDate(p.date)+' — '+money(p.amount)));
+    pays.forEach(p=>out.push(fmtDate(p.date)+' — '+money(p.amount)+(p.kind==='advance'?' (سلفة)':'')+(p.note?' — '+p.note:'')));
+    const adj = (db.workerAdjustments||[]).filter(a=>a.workerId===w.id && inRange(a.date));
+    if(adj.length){
+      out.push('', 'المكافآت والخصومات:');
+      adj.forEach(a=>out.push(fmtDate(a.date)+' — '+(a.kind==='deduct'?'خصم ':'مكافأة ')+money(a.amount)+(a.note?' — '+a.note:'')));
+    }
     out.push('مجموع المدفوع: '+money(pays.reduce((s,p)=>s+Number(p.amount||0),0)), '', 'المتبقي الكلي حتى الآن: '+money(due.remaining));
     return out.join('\n');
   }
