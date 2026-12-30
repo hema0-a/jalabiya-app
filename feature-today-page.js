@@ -30,8 +30,8 @@
     add: function(){
       var title = $('tk_title').value.trim(), date = $('tk_date').value || todayStr();
       if(!title){ toast('اكتب المهمة'); return; }
-      tasks().push({id:uid(), title:title, cat:$('tk_cat').value, date:date, repeat:$('tk_repeat').value, day:Number(date.slice(8)), done:false});
-      $('tk_title').value = '';
+      tasks().push({id:uid(), title:title, cat:$('tk_cat').value, date:date, time:$('tk_time').value, repeat:$('tk_repeat').value, day:Number(date.slice(8)), done:false});
+      $('tk_title').value = ''; $('tk_time').value = '';
       saveDB(); render();
     },
     done: function(id){
@@ -47,16 +47,44 @@
       setUndo('حذف مهمة', function(){ if(!find(id)){ tasks().push(t); saveDB(); render(); } });
       saveDB(); render();
     },
+    calendar: function(id){
+      var t = find(id); if(!t) return;
+      var url = URL.createObjectURL(new Blob([ics(t)], {type:'text/calendar;charset=utf-8'}));
+      var a = document.createElement('a'); a.href = url; a.download = 'موعد.ics';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function(){ URL.revokeObjectURL(url); }, 30000);
+      toast('افتح الملف المنزّل لإضافته للتقويم');
+    },
+    ics: function(id){ return ics(find(id)); },
     toggleDone: function(){ showDone = !showDone; render(); },
     render: render
   };
+
+  // ملف تقويم قياسي: من غير وقت = يوم كامل بتنبيه ٩ الصبح، وبوقت = تنبيه قبله بنص ساعة
+  function ics(t){
+    var day = t.date.replace(/-/g,'');
+    var text = String(t.title).replace(/\\/g,'\\\\').replace(/[,;]/g,'\\$&').replace(/\r?\n/g,'\\n');
+    var rule = {day:'FREQ=DAILY', week:'FREQ=WEEKLY', month:'FREQ=MONTHLY'}[t.repeat];
+    var d = t.day || Number(t.date.slice(8));
+    if(t.repeat==='month' && d>28){ // الشهور القصيرة: آخر يوم متاح
+      var days = []; for(var i=28;i<=d;i++) days.push(i);
+      rule += ';BYMONTHDAY='+days.join(',')+';BYSETPOS=-1';
+    }
+    return ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//jalabiya-app//today//AR','BEGIN:VEVENT',
+      'UID:'+t.id+'@jalabiya-app', 'DTSTAMP:'+new Date().toISOString().replace(/[-:]|\.\d+/g,''),
+      t.time ? 'DTSTART:'+day+'T'+t.time.replace(':','')+'00' : 'DTSTART;VALUE=DATE:'+day,
+      t.time ? 'DURATION:PT1H' : '', rule ? 'RRULE:'+rule : '', 'SUMMARY:'+text,
+      'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+text, t.time ? 'TRIGGER:-PT30M' : 'TRIGGER:PT9H',
+      'END:VALARM','END:VEVENT','END:VCALENDAR'].filter(Boolean).join('\r\n');
+  }
 
   function taskRow(t){
     var id = "'"+escapeHtml(t.id)+"'";
     return '<div class="row" style="padding:7px 0;gap:8px;">'
       + '<button class="btn sm outline" style="width:auto;margin:0;" aria-label="تم" onclick="todayPage.done('+id+')">'+(t.done?'↩️':'✅')+'</button>'
-      + '<div style="flex:1;'+(t.done?'text-decoration:line-through;':'')+'"><b>'+escapeHtml(t.title)+'</b><div class="meta">'+escapeHtml(t.cat)+' · '+fmtDate(t.date)
+      + '<div style="flex:1;'+(t.done?'text-decoration:line-through;':'')+'"><b>'+escapeHtml(t.title)+'</b><div class="meta">'+escapeHtml(t.cat)+' · '+fmtDate(t.date)+(t.time ? ' · 🕒 '+escapeHtml(t.time) : '')
       + (t.repeat && t.repeat!=='none' ? ' · 🔁 '+REPEATS[t.repeat] : '')+'</div></div>'
+      + (t.done ? '' : '<button class="btn sm outline" style="width:auto;margin:0;" aria-label="أضف لتقويم الهاتف" onclick="todayPage.calendar('+id+')">📆</button>')
       + '<button class="btn sm outline" style="width:auto;margin:0;" aria-label="حذف" onclick="todayPage.remove('+id+')">🗑️</button></div>';
   }
   function card(title, body){ return body ? '<div class="card" style="margin-bottom:10px;"><h3>'+title+'</h3>'+body+'</div>' : ''; }
@@ -100,7 +128,7 @@
   function render(){
     var box = $('todayBody'); if(!box) return;
     var today = todayStr();
-    var all = tasks().slice().sort(function(a,b){ return String(a.date).localeCompare(String(b.date)); });
+    var all = tasks().slice().sort(function(a,b){ return (a.date+' '+(a.time||'')).localeCompare(b.date+' '+(b.time||'')); });
     var open = all.filter(function(t){ return !t.done; }), done = all.filter(function(t){ return t.done; });
     var rows = function(f){ return open.filter(f).map(taskRow).join(''); };
     var html = card('⏰ مهام متأخرة', rows(function(t){ return t.date<today; }))
@@ -125,6 +153,7 @@
     page.innerHTML = '<div class="card" style="margin-bottom:10px;">'
       + '<div class="field"><label>مهمة أو موعد جديد</label><input id="tk_title" type="text"></div>'
       + '<div class="field"><label>التاريخ</label><input id="tk_date" type="date"></div>'
+      + '<div class="field"><label>الوقت (اختياري)</label><input id="tk_time" type="time"></div>'
       + '<div class="field"><label>التصنيف</label><select id="tk_cat">'+options(CATS.map(function(c){ return [c,c]; }))+'</select></div>'
       + '<div class="field"><label>التكرار</label><select id="tk_repeat">'+options(Object.keys(REPEATS).map(function(k){ return [k,REPEATS[k]]; }))+'</select></div>'
       + '<button class="btn accent" onclick="todayPage.add()">➕ إضافة</button></div><div id="todayBody"></div>';
