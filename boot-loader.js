@@ -84,7 +84,8 @@
     'feature-wage-check.js',
     'feature-personal-tidy.js',
     'feature-today-page.js',
-    'feature-shopping.js'
+    'feature-shopping.js',
+    'feature-house-budget.js'
   ];
 
   // ---------- إعادة تشغيل مستمعات DOMContentLoaded / load ----------
