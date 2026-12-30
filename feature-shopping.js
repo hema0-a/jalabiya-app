@@ -10,7 +10,35 @@
   function find(id){ return items().filter(function(x){ return x.id===id; })[0]; }
   function save(){ saveDB(); render(); }
 
+  // آخر ١٥ صنف اتضافوا لكل قائمة، الأحدث أولاً
+  function remember(list, name){
+    if(!db.shopHistory) db.shopHistory = {};
+    db.shopHistory[list] = [name].concat((db.shopHistory[list]||[]).filter(function(x){ return x!==name; })).slice(0,15);
+  }
+  function suggestions(list){
+    var inList = ((db&&db.shopping)||[]).filter(function(x){ return x.list===list; }).map(function(x){ return x.name; });
+    return (((db&&db.shopHistory)||{})[list]||[]).filter(function(n){ return inList.indexOf(n)<0; });
+  }
+  function renderChips(){
+    var box = $('shopChips'); if(!box) return;
+    box.textContent = '';
+    var list = $('shop_list').value;
+    suggestions(list).forEach(function(name){
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'btn sm outline'; b.textContent = '+ '+name;
+      b.style.cssText = 'width:auto;margin:0;';
+      b.addEventListener('click', function(){ addItem(list, name); });
+      box.appendChild(b);
+    });
+  }
+  function addItem(list, name){
+    items().push({id:uid(), list:list, name:name, bought:false});
+    remember(list, name);
+    save();
+  }
+
   function render(){
+    renderChips();
     var box = $('shopBody'); if(!box) return;
     var all = (db && db.shopping) || [];
     box.innerHTML = LISTS.map(function(l){
@@ -36,9 +64,8 @@
     add: function(){
       var name = $('shop_name').value.trim();
       if(!name){ toast('اكتب اسم الصنف'); return; }
-      items().push({id:uid(), list:$('shop_list').value, name:name, bought:false});
       $('shop_name').value = '';
-      save();
+      addItem($('shop_list').value, name);
     },
     toggle: function(id){ var x = find(id); if(x){ x.bought = !x.bought; save(); } },
     remove: function(id){
@@ -76,8 +103,10 @@
     card.innerHTML = '<h3>🛒 قائمة المشتريات</h3>'
       + '<div class="field"><input id="shop_name" type="text" placeholder="اسم الصنف"></div>'
       + '<div class="field"><select id="shop_list">'+LISTS.map(function(l){ return '<option value="'+l[0]+'">'+l[1]+'</option>'; }).join('')+'</select></div>'
-      + '<button class="btn accent" onclick="shopping.add()">➕ أضف للقائمة</button><div id="shopBody"></div>';
+      + '<button class="btn accent" onclick="shopping.add()">➕ أضف للقائمة</button>'
+      + '<div id="shopChips" style="display:flex;flex-wrap:wrap;gap:5px;margin-top:8px;"></div><div id="shopBody"></div>';
     page.appendChild(card);
+    $('shop_list').addEventListener('change', renderChips);
     var orig = window.renderAll;
     window.renderAll = function(){
       var r = orig.apply(this, arguments);
