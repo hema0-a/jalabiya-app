@@ -85,7 +85,8 @@
     'feature-personal-tidy.js',
     'feature-today-page.js',
     'feature-shopping.js',
-    'feature-house-budget.js'
+    'feature-house-budget.js',
+    'feature-jameya.js'
   ];
 
   // ---------- إعادة تشغيل مستمعات DOMContentLoaded / load ----------

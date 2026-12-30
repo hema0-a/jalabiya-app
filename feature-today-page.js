@@ -144,7 +144,8 @@
       var day = Math.min(Number(l.dueDay), lastDay);
       out.push({name:l.name||l.desc||'قسط قرض', amount:Number(l.monthlyPayment||l.installment||l.amount)||0, date:ym+'-'+String(day).padStart(2,'0')});
     });
-    return out.filter(function(x){ return x.date<=limit; }).sort(function(a,b){ return a.date.localeCompare(b.date); });
+    var jm = window.jameyaDue ? window.jameyaDue(limit) : [];
+    return out.filter(function(x){ return x.date<=limit; }).concat(jm).sort(function(a,b){ return a.date.localeCompare(b.date); });
   }
   function dueRows(){
     if(db.financePassword && !window.financeUnlocked)
