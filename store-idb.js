@@ -24,7 +24,10 @@
   // القوائم اللي بتتفصل لسجلات مستقلة (محليًا وعلى السحابة).
   // أي قائمة تانية (workers, inventoryLog...) بتفضل جوه 'main' لأنها صغيرة.
   var COLLECTIONS = ['customers', 'orders', 'payments', 'expenses', 'commitments',
-    'houseExpenses', 'commitmentPayments', 'personalLoans', 'trash', 'workerPayments'];
+    'houseExpenses', 'commitmentPayments', 'personalLoans', 'trash', 'workerPayments',
+    'tasks', 'shopping'];
+  // قوائم كانت جوه 'main' وبقت سجلات مستقلة: بتتنقل مرة واحدة عند التحميل
+  var FROM_MAIN = ['tasks', 'shopping'];
 
   /* ---------- أدوات ---------- */
   // بصمة 53-bit سريعة (cyrb53) — تصادمها مهمل عمليًا لسجلات الورشة
@@ -108,6 +111,7 @@
     var pMain = reqP(meta.get('main')), pCS = reqP(meta.get('cloudSnap')), pSync = reqP(meta.get('sync')), pAll = reqP(recs.getAll());
     var main = await pMain, cs = await pCS, sy = await pSync, all = await pAll;
     if (!main) return { db: null, cloudSnap: cs, sync: sy };
+    if (FROM_MAIN.some(function (c) { return Array.isArray(main[c]); })) all = await moveFromMain(main, all);
     var db = Object.assign({}, main);
     COLLECTIONS.forEach(function (c) { db[c] = []; });
     var by = {};
@@ -118,6 +122,28 @@
       list.forEach(function (r) { db[c].push(r.v); Store.iMap[c][r.id] = r.i; });
     });
     return { db: db, cloudSnap: cs, sync: sy };
+  }
+
+  // ينقل القوائم من 'main' لسجلات في معاملة واحدة (يا الاتنين يتكتبوا يا ولا حاجة)
+  async function moveFromMain(main, all) {
+    var tx = Store._idb.transaction(['meta', 'records'], 'readwrite');
+    var recs = tx.objectStore('records'), have = {};
+    all.forEach(function (r) { have[r.c + '|' + r.id] = 1; });
+    FROM_MAIN.forEach(function (c) {
+      (main[c] || []).forEach(function (it, i) {
+        if (!isObj(it)) return;
+        if (it.id == null) it.id = newId();
+        if (!it.updatedAt) it.updatedAt = Date.now();
+        var id = String(it.id);
+        if (have[c + '|' + id]) return;
+        var r = { c: c, id: id, i: i, v: it };
+        recs.put(r); all.push(r);
+      });
+      delete main[c];
+    });
+    tx.objectStore('meta').put(main, 'main');
+    await txP(tx);
+    return all;
   }
 
   function rebuildLocalSnap(db) {
