@@ -83,7 +83,8 @@
     'feature-workers-plus.js',
     'feature-wage-check.js',
     'feature-personal-tidy.js',
-    'feature-today-page.js'
+    'feature-today-page.js',
+    'feature-shopping.js'
   ];
 
   // ---------- إعادة تشغيل مستمعات DOMContentLoaded / load ----------
