@@ -156,7 +156,17 @@
     }).join('') + '<button class="btn sm outline" onclick="showPage(\'personal\')">فتح التزاماتي</button>';
   }
 
+  // عدد المهام المتأخرة ومهام النهارده بجانب «يومي» في القائمة
+  function badge(){
+    var el = $('todayBadge'); if(!el || typeof db==='undefined' || !db) return;
+    var today = todayStr();
+    var n = (db.tasks||[]).filter(function(t){ return !t.done && t.date<=today; }).length;
+    el.textContent = n ? n.toLocaleString('ar-EG') : '';
+    el.style.display = n ? 'inline-block' : 'none';
+  }
+
   function render(){
+    badge();
     var box = $('todayBody'); if(!box) return;
     var today = todayStr();
     var all = tasks().slice().sort(function(a,b){ return (a.date+' '+(a.time||'')).localeCompare(b.date+' '+(b.time||'')); });
@@ -193,7 +203,7 @@
     $('tk_date').value = todayStr();
 
     var btn = document.createElement('button'); btn.className = 'navbtn'; btn.setAttribute('data-page','today');
-    btn.innerHTML = '<span class="ic">✅</span>يومي';
+    btn.innerHTML = '<span class="ic">✅</span>يومي<span id="todayBadge" style="display:none;margin-inline-start:6px;background:var(--danger);color:#fff;border-radius:10px;padding:0 7px;font-size:11px;"></span>';
     btn.addEventListener('click', function(){ showPage('today'); closeSideNav(); });
     homeBtn.insertAdjacentElement('afterend', btn);
 
@@ -209,9 +219,12 @@
     var origAll = window.renderAll;
     window.renderAll = function(){
       var r = origAll.apply(this, arguments);
-      if(currentPage==='today') render();
+      if(currentPage==='today') render(); else badge();
       return r;
     };
+    badge();
+    // لو البيانات اتحملت بعدنا، أو اليوم اتغير والتطبيق مفتوح
+    setTimeout(badge, 2000); setInterval(badge, 60000);
   }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
