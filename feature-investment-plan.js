@@ -47,18 +47,36 @@
   function requiredMonthlyLocal(){
     try{ const prog = monthlyCommitmentProgress(); return prog ? prog.requiredMonthly : 0; }catch(e){ return 0; }
   }
-  function suggestedSurplusFor(ym){
+  // الفائض = اللي اتقبض فعلاً − كل اللي خرج في نفس الشهر
+  function surplusParts(ym){
+    const sumOf = list => (list||[]).filter(e=>String(e.date||'').slice(0,7)===ym).reduce((t,e)=>t+Number(e.amount||0),0);
     const income = monthRevenueLocal(ym);
     const required = requiredMonthlyLocal();
-    const houseExp = houseExpensesTotalForYM(ym);
-    return Math.max(0, income - required - houseExp);
+    const house = houseExpensesTotalForYM(ym);
+    const shop = sumOf(db.expenses);
+    const wages = sumOf(db.workerPayments);
+    return {income, required, house, shop, wages, net: income-required-house-shop-wages};
+  }
+  function suggestedSurplusFor(ym){ return Math.max(0, surplusParts(ym).net); }
+  function distributedIn(ym){
+    return (db.investmentLog||[]).filter(l=>String(l.date||'').slice(0,7)===ym).reduce((t,l)=>t+Number(l.amount||0),0);
+  }
+  function surplusBreakdown(){
+    const ym = currentYM(), p = surplusParts(ym), done = distributedIn(ym);
+    const money = v => Math.round(v).toLocaleString('ar-EG')+' ج.م';
+    const row = (label, v) => `<div class="row" style="padding:3px 0;"><span class="meta">${label}</span><b>${money(v)}</b></div>`;
+    return `<details class="card" style="margin-bottom:8px;"><summary style="cursor:pointer;font-weight:700;">🧮 فائض الشهر ده: ${money(Math.max(0,p.net-done))}</summary>
+      ${row('اتقبض', p.income)}${row('− مصروفات الورشة', p.shop)}${row('− أجور العمال المدفوعة', p.wages)}${row('− الالتزامات الشهرية', p.required)}${row('− مصروف البيت', p.house)}${done?row('− اتوزّع قبل كده', done):''}
+      ${p.net<0?'<div class="meta" style="color:var(--danger);">⚠️ اللي خرج الشهر ده أكبر من اللي دخل</div>':''}
+      <div class="meta">لو بتسجل أجر العامل كمصروف ورشة كمان، هيتخصم مرتين.</div></details>`;
   }
 
   window.applySuggestedSurplus = function(){
-    const amount = Math.round(suggestedSurplusFor(currentYM()));
+    const ym = currentYM();
+    const rest = Math.floor(Math.max(0, surplusParts(ym).net - distributedIn(ym)));
     const el = document.getElementById('investmentSurplusAmount');
-    if(el) el.value = amount>0 ? amount : '';
-    toast(amount>0 ? `✅ الاقتراح: ${amount.toLocaleString('ar-EG')} ج.م` : 'لسه مفيش فائض واضح الشهر ده');
+    if(el) el.value = rest || '';
+    toast(rest ? 'ده الفائض اللي لسه ما اتوزّعش الشهر ده' : 'مفيش فائض متاح للتوزيع الشهر ده');
   };
 
   /* ---------- إدارة الجيوب ---------- */
@@ -108,7 +126,7 @@
   };
 
   /* ---------- توزيع فائض جديد ---------- */
-  window.distributeInvestmentSurplus = function(){
+  window.distributeInvestmentSurplus = async function(){
     ensureInvestmentDefaults();
     const amountEl = document.getElementById('investmentSurplusAmount');
     const amount = Number(amountEl && amountEl.value)||0;
@@ -116,12 +134,21 @@
     if(!db.investmentBuckets.length){ toast('أضف جيب استثمار واحد على الأقل الأول'); return; }
     const tPct = totalPct();
     if(tPct<=0){ toast('حدد نسب الجيوب الأول'); return; }
+    const available = Math.max(0, surplusParts(currentYM()).net - distributedIn(currentYM()));
+    if(amount>available+0.5 && !await appConfirm('المبلغ ('+Math.round(amount).toLocaleString('ar-EG')+' ج.م) أكبر من فائض الشهر المتاح ('+Math.round(available).toLocaleString('ar-EG')+' ج.م). توزّعه برضه؟', {okText:'أيوه، وزّع', danger:false})) return;
+    const before = db.investmentBuckets.map(b=>({id:b.id, balance:b.balance, history:JSON.parse(JSON.stringify(b.history||[]))}));
+    const entry = {id:uid(), amount, date:todayStr()};
     db.investmentBuckets.forEach(b=>{
       const share = amount * (Number(b.targetPct)||0) / tPct;
       b.balance = (Number(b.balance)||0) + share;
       upsertBucketHistory(b);
     });
-    db.investmentLog.unshift({id:uid(), amount, date:todayStr()});
+    db.investmentLog.unshift(entry);
+    setUndo('توزيع الفائض', ()=>{
+      before.forEach(x=>{ const b = db.investmentBuckets.find(y=>y.id===x.id); if(b){ b.balance = x.balance; b.history = x.history; } });
+      db.investmentLog = db.investmentLog.filter(l=>l.id!==entry.id);
+      saveDB(); renderInvestmentPage();
+    });
     if(db.investmentLog.length>50) db.investmentLog = db.investmentLog.slice(0,50);
     saveDB();
     if(amountEl) amountEl.value='';
@@ -200,14 +227,14 @@
     const box = document.getElementById('investmentBucketsList');
     if(!box) return;
     const tPct = totalPct();
-    box.innerHTML = unallocatedLastMonthBanner() + `
+    box.innerHTML = unallocatedLastMonthBanner() + surplusBreakdown() + `
       <div class="card">
         <div class="field"><label>💵 فائض جديد لتوزيعه (ج.م)</label><input id="investmentSurplusAmount" type="number" min="0"></div>
         <div class="btn-row">
           <button class="btn sm outline" onclick="distributeInvestmentSurplus()">➗ وزّع على الجيوب</button>
           <button class="btn sm secondary" onclick="applySuggestedSurplus()">🧮 اقترح المبلغ تلقائي</button>
         </div>
-        <div class="meta" style="margin-top:6px;">مجموع النسب الحالي: <b style="color:${tPct>100?'var(--danger)':'var(--text)'};">${tPct}%</b>${tPct<100?` (باقي ${100-tPct}% غير موزّع)`:''}</div>
+        <div class="meta" style="margin-top:6px;">مجموع النسب الحالي: <b style="color:${tPct>100?'var(--danger)':'var(--text)'};">${tPct}%</b>${tPct!==100&&tPct>0?' — المبلغ كله بيتوزّع على الجيوب بنفس نسبتها لبعض':''}</div>
       </div>
     ` + (db.investmentBuckets.length ? db.investmentBuckets.map(b=>{
       const progress = b.targetAmount>0 ? Math.min(100, Math.round((b.balance/b.targetAmount)*100)) : null;
