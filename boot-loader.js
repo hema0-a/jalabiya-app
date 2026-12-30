@@ -81,7 +81,8 @@
     'feature-finance-tabs.js',
     'feature-harmony.js',
     'feature-workers-plus.js',
-    'feature-wage-check.js'
+    'feature-wage-check.js',
+    'feature-personal-tidy.js'
   ];
 
   // ---------- إعادة تشغيل مستمعات DOMContentLoaded / load ----------
