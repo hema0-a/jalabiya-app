@@ -51,6 +51,25 @@
     else window.open('https://wa.me/?text='+encodeURIComponent(text));
   }
 
+  // الترتيب: زر الإضافة ← الإجمالي ← القائمة ← المشاركة ← الأدوات المطوية
+  function organize(page){
+    var list = document.getElementById('commitmentsList');
+    var add = page.querySelector('button[onclick="openCommitmentModal()"]');
+    if(!list || !add) return;
+    // بطاقة الشرح: إجماليها ظاهر في شريط الإجمالي
+    var intro = document.getElementById('totalCommitmentsTxt');
+    intro = intro && intro.closest('.card');
+    if(intro) intro.style.display = 'none';
+    fold(document.getElementById('savingsGoalCard'), [], '🎯 هدف الادخار');
+    var total = document.getElementById('stickyCommitmentsTotalTxt');
+    var after = add;
+    [document.getElementById('commitmentsSummaryLine'), total && total.closest('.sticky-total-bar'), list, list.nextElementSibling].forEach(function(el){
+      if(!el) return;
+      after.insertAdjacentElement('afterend', el);
+      after = el;
+    });
+  }
+
   function init(){
     var page = document.getElementById('personalTab-list');
     if(!page || document.getElementById('persSubTabs')) return;
@@ -69,6 +88,8 @@
       btn.addEventListener('click', share);
       list.insertAdjacentElement('afterend', btn);
     }
+
+    organize(page);
 
     var bar = document.createElement('div'); bar.id = 'persSubTabs';
     TABS.forEach(function(t){
