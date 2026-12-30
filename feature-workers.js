@@ -382,6 +382,39 @@
     saveDB(); renderWorkersPage(); openWorkerStatement(p.workerId, period);
   };
 
+  // ---------- الخصوصية: كل عامل مطوي، ومفيش أي مبلغ ظاهر غير لما تفتحه ---------- 
+  let openWorkerId = null;
+  function foldWorkerCards(box, sorted){
+    Array.prototype.slice.call(box.children).forEach((card, i)=>{
+      const w = sorted[i]; if(!w) return;
+      const d = document.createElement('details');
+      d.className = card.className; d.style.cssText = card.style.cssText;
+      d.setAttribute('data-worker', w.id);
+      const head = document.createElement('summary');
+      head.style.cssText = 'cursor:pointer;font-weight:800;font-size:16px;padding:4px 0;';
+      head.textContent = '👷 ' + w.name + (w.active===false ? ' (متوقف)' : '');
+      d.appendChild(head);
+      while(card.firstChild) d.appendChild(card.firstChild);
+      const title = d.querySelector('.row h3'); if(title) title.remove();
+      d.open = openWorkerId===w.id;
+      d.addEventListener('toggle', ()=>{
+        if(d.open){
+          openWorkerId = w.id;
+          // عامل واحد بس مفتوح في المرة
+          box.querySelectorAll('details[data-worker]').forEach(x=>{ if(x!==d) x.open = false; });
+        } else if(openWorkerId===w.id) openWorkerId = null;
+      });
+      card.replaceWith(d);
+    });
+  }
+  function closeAllWorkers(){
+    openWorkerId = null;
+    document.querySelectorAll('#workersList details[data-worker]').forEach(x=>{ x.open = false; });
+  }
+  // تتقفل لما تسيب الصفحة أو التطبيق
+  document.addEventListener('click', e=>{ if(e.target.closest && e.target.closest('.navbtn')) closeAllWorkers(); }, true);
+  document.addEventListener('visibilitychange', ()=>{ if(document.hidden) closeAllWorkers(); });
+
   window.renderWorkersPage = function(){
     ensureWorkersDefaults();
     const box = document.getElementById('workersList');
@@ -412,6 +445,7 @@
         </div>
       </div>`;
     }).join('');
+    foldWorkerCards(box, sorted);
   };
 
   /* ---------- حقن الصفحة + رابط القائمة الجانبية ---------- */
