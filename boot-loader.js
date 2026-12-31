@@ -92,6 +92,7 @@
     'feature-today-tidy.js',
     'feature-update-bar.js',
     'feature-nav-order.js',
+    'feature-start-here.js',
     'feature-health-check.js'
   ];
 
