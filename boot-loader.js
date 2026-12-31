@@ -88,7 +88,8 @@
     'feature-house-budget.js',
     'feature-jameya.js',
     'feature-month-summary.js',
-    'feature-lending.js'
+    'feature-lending.js',
+    'feature-today-tidy.js'
   ];
 
   // ---------- إعادة تشغيل مستمعات DOMContentLoaded / load ----------
