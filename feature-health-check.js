@@ -3,7 +3,7 @@
 (function(){
   if (window.__healthLoaded) return;
   window.__healthLoaded = true;
-  var VERSION = 119;
+  var VERSION = 120;
   window.APP_VERSION = VERSION;
 
   var FLAGS = {
@@ -11,7 +11,7 @@
     'feature-today-page.js':'__todayPageLoaded', 'feature-shopping.js':'__shoppingLoaded',
     'feature-house-budget.js':'__houseBudgetLoaded', 'feature-jameya.js':'__jameyaLoaded',
     'feature-month-summary.js':'__monthSummaryLoaded', 'feature-lending.js':'__lendingLoaded',
-    'feature-today-tidy.js':'__todayTidyLoaded', 'feature-update-bar.js':'__updateBarLoaded'
+    'feature-today-tidy.js':'__todayTidyLoaded', 'feature-update-bar.js':'__updateBarLoaded', 'feature-nav-order.js':'__navOrderLoaded'
   };
 
   function problems(){

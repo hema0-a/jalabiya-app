@@ -91,6 +91,7 @@
     'feature-lending.js',
     'feature-today-tidy.js',
     'feature-update-bar.js',
+    'feature-nav-order.js',
     'feature-health-check.js'
   ];
 
