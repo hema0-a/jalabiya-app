@@ -93,6 +93,7 @@
     'feature-update-bar.js',
     'feature-nav-order.js',
     'feature-start-here.js',
+    'feature-pay-receipt.js',
     'feature-health-check.js'
   ];
 
