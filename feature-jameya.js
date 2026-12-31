@@ -22,6 +22,10 @@
   }
   function dueDate(j, ym){ return ym+'-'+String(j.dueDay).padStart(2,'0'); }
 
+  window.jameyaPaidTotal = function(ym){
+    return ((db&&db.jameyas)||[]).filter(function(j){ return j.paid.indexOf(ym)>=0 && !duplicated(j); }).reduce(function(s,j){ return s+j.installment; },0);
+  };
+
   // لصفحة «يومي»: أقساط مستحقة خلال ٧ أيام، وتنبيه دورك في القبض (الشهر ده أو الجاي)
   window.jameyaDue = function(limit){
     var ym = todayStr().slice(0,7), out = [];

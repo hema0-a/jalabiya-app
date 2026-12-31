@@ -86,7 +86,8 @@
     'feature-today-page.js',
     'feature-shopping.js',
     'feature-house-budget.js',
-    'feature-jameya.js'
+    'feature-jameya.js',
+    'feature-month-summary.js'
   ];
 
   // ---------- إعادة تشغيل مستمعات DOMContentLoaded / load ----------
