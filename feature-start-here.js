@@ -39,10 +39,15 @@
     var o = firstOrder();
     if(!o){ box.innerHTML = ''; return; }
     var c = customerById(o.customerId), late = o.dateDelivery && o.dateDelivery<todayStr();
-    box.innerHTML = '<div class="card" style="margin-bottom:10px;border:2px solid var(--accent);">'
-      + '<div class="meta">▶️ ابدأ بهذا الطلب</div><h3>'+escapeHtml(c?c.name:'عميل محذوف')+'</h3>'
-      + '<div class="meta">'+(late?'⏰ متأخر · ':'📅 ')+'التسليم '+fmtDate(o.dateDelivery)+' · 🧵 '+orderPieceCount(o).toLocaleString('ar-EG')+' قطعة</div>'
-      + measHtml(c) + '</div>';
+    var closed = false;
+    try{ closed = localStorage.getItem('startHereClosed')==='1'; }catch(e){}
+    box.innerHTML = '<details class="card" style="margin-bottom:10px;border:2px solid var(--accent);"'+(closed?'':' open')+'>'
+      + '<summary style="cursor:pointer;"><span class="meta">▶️ ابدأ بهذا الطلب</span> <b>'+escapeHtml(c?c.name:'عميل محذوف')+'</b></summary>'
+      + '<div class="meta" style="margin-top:6px;">'+(late?'⏰ متأخر · ':'📅 ')+'التسليم '+fmtDate(o.dateDelivery)+' · 🧵 '+orderPieceCount(o).toLocaleString('ar-EG')+' قطعة</div>'
+      + measHtml(c) + '</details>';
+    box.firstChild.addEventListener('toggle', function(){
+      try{ localStorage.setItem('startHereClosed', this.open ? '0' : '1'); }catch(e){}
+    });
   }
 
   function decorate(){
@@ -118,7 +123,27 @@
     page.insertBefore(b, anchor);
   }
 
+  // زر «المقاسات» على كل طلب في صفحة الطلبات (المحتوى بيتبني عند الفتح، فيبقى أحدث مقاس)
+  function decorateOrders(){
+    var list = document.getElementById('ordersList');
+    if(!list) return;
+    Array.prototype.forEach.call(list.querySelectorAll('.card[data-order-id]'), function(card){
+      if(card.querySelector('.sh-meas')) return;
+      var id = card.getAttribute('data-order-id');
+      var d = document.createElement('details'); d.className = 'sh-meas'; d.style.marginTop = '6px';
+      d.innerHTML = '<summary style="cursor:pointer;font-weight:700;padding:8px 0;">📏 المقاسات</summary><div></div>';
+      d.addEventListener('click', function(e){ e.stopPropagation(); });
+      d.addEventListener('toggle', function(){
+        var o = db.orders.filter(function(x){ return x.id===id; })[0];
+        if(d.open && o) d.lastChild.innerHTML = measHtml(customerById(o.customerId));
+      });
+      card.appendChild(d);
+    });
+  }
+
   function init(){
+    var ordersList = document.getElementById('ordersList');
+    if(ordersList){ new MutationObserver(decorateOrders).observe(ordersList, {childList:true, subtree:true}); if(db) decorateOrders(); }
     var plan = window.renderTodayPlan;
     if(typeof plan!=='function') return;
     window.renderTodayPlan = function(){
