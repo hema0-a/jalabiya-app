@@ -3,7 +3,7 @@
 (function(){
   if (window.__healthLoaded) return;
   window.__healthLoaded = true;
-  var VERSION = 121;
+  var VERSION = 122;
   window.APP_VERSION = VERSION;
 
   var FLAGS = {

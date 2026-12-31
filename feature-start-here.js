@@ -59,12 +59,71 @@
     });
   }
 
+  /* ---------- زر «مقاس عميل» ---------- */
+  var RECENT = 'measRecent';
+  function recent(){ try{ var r = JSON.parse(localStorage.getItem(RECENT)); return Array.isArray(r) ? r : []; }catch(e){ return []; } }
+  function remember(id){
+    try{ localStorage.setItem(RECENT, JSON.stringify([id].concat(recent().filter(function(x){ return x!==id; })).slice(0,5))); }catch(e){}
+  }
+  // توحيد الحروف العربية والأرقام علشان البحث
+  function norm(s){
+    return String(s||'').toLowerCase().replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي')
+      .replace(/[٠-٩]/g,function(d){ return String(d.charCodeAt(0)-1632); }).trim();
+  }
+  function find(q){
+    q = norm(q);
+    if(!q) return recent().map(function(id){ return customerById(id); }).filter(Boolean);
+    return db.customers.filter(function(c){
+      return norm(c.name).indexOf(q)>=0 || (/^\d+$/.test(q) && norm(c.phone).indexOf(q)>=0);
+    }).slice(0,8);
+  }
+  function results(q){
+    var box = document.getElementById('msResults');
+    if(!box) return;
+    box.textContent = '';
+    var list = find(q);
+    if(!list.length){ box.innerHTML = '<div class="meta">'+(q ? 'لا يوجد عميل بهذا الاسم أو الرقم' : 'اكتب اسم العميل أو رقمه')+'</div>'; return; }
+    list.forEach(function(c){
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'btn outline';
+      b.style.cssText = 'text-align:start;margin-top:6px;';
+      b.textContent = c.name + (c.phone ? ' · '+c.phone : '');
+      b.addEventListener('click', function(){ show(c.id); });
+      box.appendChild(b);
+    });
+    if(list.length===1 && q) show(list[0].id);
+  }
+  function show(id){
+    var c = customerById(id), box = document.getElementById('msResults');
+    if(!c || !box) return;
+    remember(id);
+    box.innerHTML = '<h3 style="margin-top:8px;">'+escapeHtml(c.name)+'</h3>'+measHtml(c);
+  }
+  window.openMeasureSearch = function(){
+    openModal('<div class="modal-head"><h3>📏 مقاس عميل</h3><button class="modal-close" onclick="closeModal()">✕</button></div>'
+      + '<div class="field"><input id="msInput" type="search" autocomplete="off" placeholder="الاسم أو رقم الهاتف"></div><div id="msResults"></div>');
+    var input = document.getElementById('msInput');
+    input.addEventListener('input', function(){ results(input.value); });
+    results('');
+    input.focus();
+  };
+
+  function button(){
+    var page = document.getElementById('page-home'), hero = document.getElementById('startHere'), search = document.getElementById('globalSearch');
+    if(!page || !search || document.getElementById('msOpen')) return;
+    var anchor = hero;
+    if(!anchor){ anchor = search; while(anchor.parentElement && anchor.parentElement!==page) anchor = anchor.parentElement; }
+    var b = document.createElement('button'); b.id = 'msOpen'; b.type = 'button'; b.className = 'btn accent';
+    b.textContent = '📏 مقاس عميل'; b.style.marginBottom = '10px';
+    b.addEventListener('click', window.openMeasureSearch);
+    page.insertBefore(b, anchor);
+  }
+
   function init(){
     var plan = window.renderTodayPlan;
     if(typeof plan!=='function') return;
     window.renderTodayPlan = function(){
       var r = plan.apply(this, arguments);
-      try{ hero(); decorate(); }catch(e){ console.warn('[start-here]', e); }
+      try{ hero(); button(); decorate(); }catch(e){ console.warn('[start-here]', e); }
       return r;
     };
     if(db){ try{ window.renderTodayPlan(); }catch(e){ console.warn('[start-here]', e); } }
