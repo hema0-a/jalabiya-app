@@ -90,6 +90,7 @@
     'feature-month-summary.js',
     'feature-lending.js',
     'feature-today-tidy.js',
+    'feature-update-bar.js',
     'feature-health-check.js'
   ];
 
