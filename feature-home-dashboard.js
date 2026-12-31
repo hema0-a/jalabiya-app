@@ -110,7 +110,7 @@
 
     const revenueCell = `
       <div class="dash-cell" onclick="showPage('personal')" style="cursor:pointer;">
-        <div class="dash-lbl">💰 صافي اليوم</div>
+        <div class="dash-lbl">💰 محصّل اليوم</div>
         <div class="dash-val" id="dashRevVal" style="color:${revOk?'var(--primary)':'var(--danger)'};">${revFrom.toLocaleString('ar-EG')} ج.م</div>
         ${req!=null ? `<div class="dash-sub">من ${Math.ceil(req).toLocaleString('ar-EG')} مطلوب</div>` : ''}
       </div>

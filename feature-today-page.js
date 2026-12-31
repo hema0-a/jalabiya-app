@@ -109,14 +109,18 @@
 
   function taskRow(t){
     var id = "'"+escapeHtml(t.id)+"'";
-    return '<div class="row" style="padding:7px 0;gap:8px;flex-wrap:wrap;justify-content:flex-end;">'
-      + '<button class="btn sm outline" style="width:auto;margin:0;" aria-label="تم" onclick="todayPage.done('+id+')">'+(t.done?'↩️':'✅')+'</button>'
-      + '<div style="flex:1;min-width:60%;'+(t.done?'text-decoration:line-through;':'')+'"><b>'+escapeHtml(t.title)+'</b><div class="meta">'+escapeHtml(t.cat)+' · '+fmtDate(t.date)+(t.time ? ' · 🕒 '+escapeHtml(t.time) : '')
+    function b(label, icon, action, extra){
+      return '<button class="btn sm outline" style="width:auto;margin:0;min-width:44px;min-height:40px;'+(extra||'')+'" aria-label="'+label+'" onclick="todayPage.'+action+'('+id+')">'+icon+'</button>';
+    }
+    // سطر للمهمة، وسطر للأزرار، والحذف لوحده في الطرف التاني
+    return '<div style="padding:9px 0;border-top:1px solid var(--stitch,#e5e0d5);">'
+      + '<div style="'+(t.done?'text-decoration:line-through;':'')+'"><b>'+escapeHtml(t.title)+'</b><div class="meta">'+escapeHtml(t.cat)+' · '+fmtDate(t.date)+(t.time ? ' · 🕒 '+escapeHtml(t.time) : '')
       + (t.repeat && t.repeat!=='none' ? ' · 🔁 '+REPEATS[t.repeat] : '')+'</div></div>'
-      + (t.done ? '' : '<button class="btn sm outline" style="width:auto;margin:0;" aria-label="تعديل" onclick="todayPage.edit('+id+')">✏️</button>'
-        + '<button class="btn sm outline" style="width:auto;margin:0;" aria-label="تأجيل للغد" onclick="todayPage.postpone('+id+')">⏭️</button>')
-      + (t.done ? '' : '<button class="btn sm outline" style="width:auto;margin:0;" aria-label="أضف لتقويم الهاتف" onclick="todayPage.calendar('+id+')">📆</button>')
-      + '<button class="btn sm outline" style="width:auto;margin:0;" aria-label="حذف" onclick="todayPage.remove('+id+')">🗑️</button></div>';
+      + '<div style="display:flex;gap:6px;margin-top:6px;">'
+      + b('تم', t.done?'↩️':'✅', 'done')
+      + (t.done ? '' : b('تعديل','✏️','edit') + b('تأجيل للغد','⏭️','postpone') + b('أضف لتقويم الهاتف','📆','calendar'))
+      + b('حذف','🗑️','remove','margin-inline-start:auto;')
+      + '</div></div>';
   }
   function card(title, body){ return body ? '<div class="card" style="margin-bottom:10px;"><h3>'+title+'</h3>'+body+'</div>' : ''; }
 
