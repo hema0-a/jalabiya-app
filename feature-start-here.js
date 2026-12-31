@@ -138,6 +138,15 @@
         if(d.open && o) d.lastChild.innerHTML = measHtml(customerById(o.customerId));
       });
       card.appendChild(d);
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm outline sh-statement';
+      b.textContent = '🧾 كشف الحساب'; b.style.marginTop = '6px';
+      b.addEventListener('click', function(e){
+        e.stopPropagation();
+        var o = db.orders.filter(function(x){ return x.id===id; })[0];
+        if(o && customerById(o.customerId)) window.openCustomerHistory(o.customerId);
+        else toast('العميل غير موجود');
+      });
+      card.appendChild(b);
     });
   }
 
