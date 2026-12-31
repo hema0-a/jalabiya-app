@@ -145,7 +145,7 @@
       out.push({name:l.name||l.desc||'قسط قرض', amount:Number(l.monthlyPayment||l.installment||l.amount)||0, date:ym+'-'+String(day).padStart(2,'0')});
     });
     var jm = window.jameyaDue ? window.jameyaDue(limit) : [];
-    return out.filter(function(x){ return x.date<=limit; }).concat(jm).sort(function(a,b){ return a.date.localeCompare(b.date); });
+    return out.filter(function(x){ return x.date<=limit; }).concat(jm, window.lendingDue ? window.lendingDue(limit) : []).sort(function(a,b){ return a.date.localeCompare(b.date); });
   }
   function dueRows(){
     if(db.financePassword && !window.financeUnlocked)

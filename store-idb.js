@@ -25,7 +25,7 @@
   // أي قائمة تانية (workers, inventoryLog...) بتفضل جوه 'main' لأنها صغيرة.
   var COLLECTIONS = ['customers', 'orders', 'payments', 'expenses', 'commitments',
     'houseExpenses', 'commitmentPayments', 'personalLoans', 'trash', 'workerPayments',
-    'tasks', 'shopping', 'jameyas'];
+    'tasks', 'shopping', 'jameyas', 'lending'];
   // قوائم كانت جوه 'main' وبقت سجلات مستقلة: بتتنقل مرة واحدة عند التحميل
   var FROM_MAIN = ['tasks', 'shopping'];
 
