@@ -89,7 +89,8 @@
     'feature-jameya.js',
     'feature-month-summary.js',
     'feature-lending.js',
-    'feature-today-tidy.js'
+    'feature-today-tidy.js',
+    'feature-health-check.js'
   ];
 
   // ---------- إعادة تشغيل مستمعات DOMContentLoaded / load ----------
@@ -152,7 +153,7 @@
       s.src = src;
       s.async = false;                       // تنفيذ بالترتيب حتى مع التحميل المتوازي
       s.onload = done;
-      s.onerror = function () { console.error('[boot] تعذّر تحميل ' + src); done(); };
+      s.onerror = function () { console.error('[boot] تعذّر تحميل ' + src); (window.__bootFailed = window.__bootFailed || []).push(src); done(); };
       document.body.appendChild(s);
     });
   }
