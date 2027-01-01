@@ -2529,6 +2529,19 @@ function onDiscountTypeChange(){
   recalcItemsTotal();
 }
 
+// سطر «الباقي» في ملخص الطلب: الإجمالي النهائي ناقص المدفوع
+function updateOrderRest(){
+  const total = document.getElementById('sumFinal'), paidEl = document.getElementById('f_paid');
+  const restEl = document.getElementById('sumRest');
+  if(!total || !paidEl || !restEl) return;
+  const paid = Number(paidEl.value)||0;
+  const rest = roundMoney((Number(total.dataset.value)||0) - paid);
+  document.getElementById('sumPaid').textContent = fmtAmount(paid)+' ج.م';
+  document.getElementById('sumRestLabel').textContent = rest<0 ? 'زيادة للزبون' : 'الباقي';
+  restEl.textContent = fmtAmount(Math.abs(rest))+' ج.م';
+  restEl.style.color = rest>0 ? 'var(--danger)' : 'var(--heading)';
+}
+
 // إعادة حساب إجمالي أجرة كل الأصناف داخل الطلب، مع الخصم والضريبة والإجمالي النهائي
 function recalcItemsTotal(){
   let sum = 0;
@@ -2567,12 +2580,15 @@ function recalcItemsTotal(){
     const taxAmount = afterDiscount * taxPct/100;
     const final = Math.max(0, afterDiscount + taxAmount);
 
-    const set = (id, val)=>{ const el=document.getElementById(id); if(el) el.textContent = Math.round(val).toLocaleString('ar-EG')+' ج.م'; };
+    const set = (id, val)=>{ const el=document.getElementById(id); if(el) el.textContent = fmtAmount(val)+' ج.م'; };
     set('sumSubtotal', subtotal);
     set('sumUrgentFee', urgentFeeAmount);
     set('sumDiscount', discountAmount);
     set('sumTax', taxAmount);
     set('sumFinal', final);
+    const finalEl = document.getElementById('sumFinal');
+    if(finalEl) finalEl.dataset.value = roundMoney(final);
+    updateOrderRest();
   }
 
   autoSuggestDate(false);
@@ -2639,9 +2655,11 @@ function openOrderModal(id, presetCustomerId){
       <div class="row"><span class="meta">الخصم</span><b id="sumDiscount" style="color:var(--danger);">0 ج.م</b></div>
       <div class="row"><span class="meta">الضريبة/الرسوم</span><b id="sumTax">0 ج.م</b></div>
       <div class="row" style="border-top:1px dashed var(--stitch);margin-top:6px;padding-top:6px;"><span style="font-weight:700;">الإجمالي النهائي</span><b style="color:var(--heading);font-size:16px;" id="sumFinal">0 ج.م</b></div>
+      <div class="row"><span class="meta">المدفوع</span><b id="sumPaid">0 ج.م</b></div>
+      <div class="row"><span style="font-weight:700;" id="sumRestLabel">الباقي</span><b style="font-size:16px;" id="sumRest">0 ج.م</b></div>
     </div>
     <div class="field"><label>تكلفة الخامة/القماش (ج.م) <span class="meta">— اختياري، لحساب صافي الربح</span></label><input id="f_materialCost" type="number" value="${o?o.materialCost||0:0}"></div>
-    <div class="field"><label>المدفوع مقدماً (ج.م)</label><input id="f_paid" type="number" value="${o?o.paid||0:0}" ${o?'disabled':''}></div>
+    <div class="field"><label>المدفوع مقدماً (ج.م)</label><input id="f_paid" type="number" inputmode="decimal" value="${o?o.paid||0:0}" oninput="updateOrderRest()" onfocus="this.select()" ${o?'disabled':''}></div>
     ${o?'<p class="meta">لتسجيل دفعة جديدة استخدم زر "تسجيل دفعة" من قائمة الطلبات.</p>':''}
     <div class="field"><label>الحالة</label>
       <select id="f_status">

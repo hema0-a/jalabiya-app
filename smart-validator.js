@@ -354,14 +354,14 @@
         });
         
         var extra = Number((document.getElementById('f_extra') || {}).value) || 0;
-        var total = itemsSum + extra;
+        var finalEl = document.getElementById('sumFinal');
+        var total = finalEl && finalEl.dataset.value !== undefined ? Number(finalEl.dataset.value) : itemsSum + extra;
         
         if (num > total && total > 0) {
           var diff = num - total;
           showHint('f_paid', 'المدفوع أكبر من الإجمالي بـ ' + diff.toLocaleString('ar-EG') + ' ج.م', 'warn');
         } else if (num > 0) {
-          var remaining = total - num;
-          showHint('f_paid', 'المتبقي: ' + remaining.toLocaleString('ar-EG') + ' ج.م', 'info');
+          showHint('f_paid', null); // الباقي ظاهر في ملخص الطلب
         } else {
           showHint('f_paid', null);
         }
