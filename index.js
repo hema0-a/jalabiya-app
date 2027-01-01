@@ -52,6 +52,7 @@ function orderTotalServer(o) {
   } else {
     subtotal = (Number(o.fee) || 0) + (Number(o.extra) || 0);
   }
+  if (o.urgent) subtotal += (subtotal - (Number(o.extra) || 0)) * (Number(o.urgentFeePercent) || 0) / 100;
   let discount = 0;
   if (o.discountType === 'percent') {
     discount = Math.min(subtotal, subtotal * (Number(o.discountValue) || 0) / 100);
@@ -69,12 +70,17 @@ async function processWorkshop(doc, todayStr) {
   const tokens = Array.isArray(pushNotify.deviceTokens) ? pushNotify.deviceTokens : [];
   if (!tokens.length) return;
 
-  const orders = Array.isArray(data.orders) ? data.orders : [];
-  const customers = Array.isArray(data.customers) ? data.customers : [];
+  // المزامنة v2: الطلبات والعملاء سجلات في مجموعات فرعية، مش جوه مستند الورشة
+  const openSnap = await doc.ref.collection('orders').where('_open', '==', true).get();
+  const orders = openSnap.docs.map((d) => d.data()).filter((o) => !o._del);
+  const ids = [...new Set(orders.map((o) => o.customerId).filter(Boolean))];
+  const custSnaps = await Promise.all(ids.map((id) =>
+    doc.ref.collection('customers').doc(String(id).replace(/\//g, '%2F')).get()));
+  const customers = custSnaps.filter((s) => s.exists).map((s) => s.data()).filter((c) => !c._del);
   const lines = [];
 
   /* ---------- ١) طلبات هيتسلموا قريب (تتبع بالـ id، مرة لكل طلب) ---------- */
-  const daysBefore = Number(pushNotify.daysBefore) || 1;
+  const daysBefore = pushNotify.daysBefore === 0 ? 0 : Number(pushNotify.daysBefore) || 1;
   const targetDate = new Date(todayStr);
   targetDate.setDate(targetDate.getDate() + daysBefore);
   const targetStr = targetDate.toISOString().slice(0, 10);
@@ -102,7 +108,7 @@ async function processWorkshop(doc, todayStr) {
 
   if (!alreadySentToday) {
     const lateOrders = orders.filter(
-      (o) => o.dateDelivery && o.dateDelivery < todayStr && o.status !== 'تم التسليم'
+      (o) => !o.hold && o.dateDelivery && o.dateDelivery < todayStr && o.status !== 'تم التسليم' && o.status !== 'جاهز للتسليم'
     );
     if (lateOrders.length) {
       lines.push('⏰ عندك ' + lateOrders.length + ' طلب متأخر بالفعل ولسه ما اتسلّمش');

@@ -29,6 +29,8 @@ const messaging = firebase.messaging();
 
 // إشعار افتراضي بسيط لو الرسالة الجاية من السيرفر معندهاش "notification" جاهز
 messaging.onBackgroundMessage(function(payload){
+  // الرسالة اللي فيها notification المكتبة بتعرضها لوحدها، فعرضها تاني بيكرر الإشعار
+  if (payload.notification) return;
   const title = (payload.notification && payload.notification.title) || 'تذكير من ورشة الجلابيب';
   const body = (payload.notification && payload.notification.body) || 'عندك طلب قريب موعد تسليمه';
   const options = {
@@ -55,4 +57,4 @@ self.addEventListener('notificationclick', function(event){
 
 // العمل من غير إنترنت: نفس منطق sw.js (المتصفح بيسمح بخدمة واحدة بس للمجلد).
 // غيّر الرقم مع كل تغيير لـ CACHE_NAME في sw.js.
-importScripts('sw.js?v=38');
+importScripts('sw.js?v=131');

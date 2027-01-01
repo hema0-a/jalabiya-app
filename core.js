@@ -727,6 +727,7 @@ async function enablePushNotifications(){
 
     db.pushNotify.vapidKey = vapidKey;
     if(!db.pushNotify.deviceTokens.includes(token)) db.pushNotify.deviceTokens.push(token);
+    try{ localStorage.setItem('jalaba_push_token', token); }catch(e){}
     saveDB();
     renderPushNotifyCard();
     toast('✅ تفعّلت الإشعارات الحقيقية على هذا الجهاز');
@@ -743,10 +744,12 @@ async function enablePushNotifications(){
 }
 
 function disablePushNotifications(){
-  db.pushNotify.deviceTokens = [];
+  let mine = null;
+  try{ mine = localStorage.getItem('jalaba_push_token'); localStorage.removeItem('jalaba_push_token'); }catch(e){}
+  db.pushNotify.deviceTokens = mine ? db.pushNotify.deviceTokens.filter(t=>t!==mine) : [];
   saveDB();
   renderPushNotifyCard();
-  toast('تم إيقاف الإشعارات على هذا الجهاز');
+  toast(mine ? 'تم إيقاف الإشعارات على هذا الجهاز' : 'تم إيقاف الإشعارات على كل الأجهزة — فعّلها تاني على اللي محتاجها');
 }
 
 function saveDaysBeforeSetting(){
