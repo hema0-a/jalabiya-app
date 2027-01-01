@@ -380,7 +380,10 @@
     if (!snap) return;
     
     var filename = 'نسخة_احتياطية_' + new Date(snap.ts).toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.json';
-    var blob = new Blob([JSON.stringify(snap.data, null, 2)], { type: 'application/json' });
+    // الملف اللي بيخرج من الجهاز من غير الأرقام السرية وإعدادات الربط (زي التصدير العادي)
+    var copy = Object.assign({}, snap.data);
+    ['password','managerPassword','receptionPassword','financePassword','cloudSync'].forEach(function(k){ delete copy[k]; });
+    var blob = new Blob([JSON.stringify(copy, null, 2)], { type: 'application/json' });
     
     if (typeof window.saveOrShareFile === 'function') {
       await window.saveOrShareFile(blob, filename);
