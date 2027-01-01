@@ -602,7 +602,7 @@
       return s + (Number(o.paid) || 0);
     }, 0);
     var totalRemaining = orders.reduce(function(s, o) {
-      return s + (window.orderRemaining ? window.orderRemaining(o) : 0);
+      return s + (window.orderRemaining ? Math.max(0, window.orderRemaining(o)) : 0);
     }, 0);
 
     var activeOrders = orders.filter(function(o) {

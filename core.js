@@ -1147,9 +1147,11 @@ function orderTotal(o){
   const sub = orderSubtotal(o);
   const discount = orderDiscountAmount(o);
   const tax = orderTaxAmount(o);
-  return Math.max(0, sub - discount + tax);
+  return roundMoney(Math.max(0, sub - discount + tax));
 }
-function orderRemaining(o){ return orderTotal(o) - (Number(o.paid)||0); }
+// تقريب لأقرب قرش، عشان كسور الحساب ما تسيبش «متبقي» وهمي
+function roundMoney(v){ return Math.round((v + Number.EPSILON)*100)/100 || 0; }
+function orderRemaining(o){ return roundMoney(orderTotal(o) - (Number(o.paid)||0)); }
 // أجور العمال المدفوعة في فترة (شهر 'YYYY-MM' أو سنة 'YYYY'، ومن غير فترة = الكل). بتتخصم من الصافي.
 function workerWagesTotal(prefix){
   return (db.workerPayments||[]).filter(p=>String(p.date||'').startsWith(prefix||'')).reduce((s,p)=>s+Number(p.amount||0),0);
@@ -2027,7 +2029,7 @@ function openCustomerHistory(id){
   if(!c) return;
   const orders = db.orders.filter(o=>o.customerId===id).sort((a,b)=>(b.dateReceived||'').localeCompare(a.dateReceived||''));
   const totalSpent = orders.reduce((s,o)=>s+(Number(o.paid)||0),0);
-  const totalRemaining = orders.reduce((s,o)=>s+orderRemaining(o),0);
+  const totalRemaining = orders.reduce((s,o)=>s+Math.max(0,orderRemaining(o)),0);
   const delivered = orders.filter(o=>o.status==='تم التسليم' && o.deliveredDate);
   let avgDelay = null;
   if(delivered.length){
@@ -3007,7 +3009,9 @@ function saveOrder(id){
   saveDB();
   closeModal();
   renderOrders();
-  toast('تم حفظ الطلب ✅');
+  const saved = id ? db.orders.find(x=>x.id===id) : null;
+  const over = saved ? -orderRemaining(saved) : 0;
+  toast(over>0 ? `تم الحفظ ✅ وخد بالك: المدفوع أكبر من الإجمالي بـ ${over.toLocaleString('ar-EG')} ج.م` : 'تم حفظ الطلب ✅');
 }
 
 async function deleteOrder(id){
@@ -3150,6 +3154,7 @@ async function savePayment(orderId){
   const date = document.getElementById('f_payDate').value || todayStr();
   if(amount<=0){ toast('أدخل مبلغاً صحيحاً'); return; }
   const o = db.orders.find(x=>x.id===orderId);
+  if(!o){ toast('الطلب ده مبقاش موجود، حدّث الصفحة'); return; }
   const remaining = orderRemaining(o);
   if(amount>remaining){
     const ok = await appConfirm(`💰 تنبيه مبلغ الدفعة\nالمتبقي على الطلب: ${remaining.toLocaleString('ar-EG')} ج.م\nالمبلغ المُدخل: ${amount.toLocaleString('ar-EG')} ج.م\n\nالمبلغ أكبر من المتبقي على الطلب. هل أنت متأكد من المبلغ؟`, {okText:'نعم، تسجيل', danger:false});
