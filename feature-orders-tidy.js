@@ -60,8 +60,10 @@
       if(statement) extra.push(statement);
       var first = menu.firstChild;
       extra.forEach(function(b){
+        var hidden = b.style.display==='none';
         b.classList.remove('sm','outline','secondary','accent','danger');
         b.style.cssText = 'display:block;width:100%;text-align:start;background:none;border:none;border-bottom:1px solid var(--border);padding:13px 14px;font-size:15px;color:var(--text);border-radius:0;flex:none;';
+        if(hidden) b.style.display = 'none';
         menu.insertBefore(b, first);
       });
     });
