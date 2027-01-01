@@ -39,6 +39,10 @@ input[type="date"] {
 /* الحافة المتعرجة (clip-path) لكارت التأخير كانت بتقص القائمة — بنشيلها طول ما القائمة مفتوحة */
 .card[data-critical="1"].more-open { clip-path:none !important; }
 /* زر + العائم: يختفي أثناء النزول وأثناء فتح قائمة «المزيد» عشان ما يغطيش الأزرار */
+/* الأزرار العايمة أصغر علشان ما تغطيش الكروت */
+#fabAdd{ width:48px !important; height:48px !important; font-size:22px !important; }
+#scrollTopBtn{ width:38px !important; height:38px !important; min-width:0 !important; min-height:0 !important; font-size:15px !important; }
+#scrollTopBtn.fab-hidden, body:has(.card-more-menu.open) #scrollTopBtn,
 #fabAdd.fab-hidden, body:has(.card-more-menu.open) #fabAdd { opacity:0 !important; pointer-events:none !important; transform:translateY(90px) !important; }
 
 /* منع قائمة "المزيد" من الخروج */

@@ -801,7 +801,9 @@
     var fab = document.getElementById('fabAdd');
     var y = window.scrollY;
     if (Math.abs(y - last) < 8) return;
+    var top = document.getElementById('scrollTopBtn');
     if (fab) fab.classList.toggle('fab-hidden', y > last && y > 80);
+    if (top) top.classList.toggle('fab-hidden', y > last && y > 80);
     last = y;
   }, { passive: true });
 })();
