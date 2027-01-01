@@ -5,7 +5,7 @@
   window.__payReceiptLoaded = true;
 
   var known = null;
-  function money(n){ return Math.round(n).toLocaleString('ar-EG')+' ج.م'; }
+  function money(n){ return fmtAmount(n)+' ج.م'; }
   function snapshot(){ known = {}; (db.payments||[]).forEach(function(p){ known[p.id] = 1; }); }
 
   function message(customerId, ids){

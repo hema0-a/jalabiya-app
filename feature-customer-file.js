@@ -62,7 +62,7 @@
       c: c, rows: rows, allPays: all,
       totalBilled: sum(rows, function (r) { return r.total; }),
       totalPaid: sum(rows, function (r) { return r.paid; }),
-      totalRemaining: sum(rows, function (r) { return r.remaining; }),
+      totalRemaining: sum(rows, function (r) { return Math.max(0, r.remaining); }),
       undated: sum(rows, function (r) { return r.diff > 0.5 ? r.diff : 0; }),
       undatedOrders: rows.filter(function (r) { return r.diff > 0.5; }).length,
       overRecorded: rows.filter(function (r) { return r.diff < -0.5; }).length

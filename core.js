@@ -1151,6 +1151,7 @@ function orderTotal(o){
 }
 // تقريب لأقرب قرش، عشان كسور الحساب ما تسيبش «متبقي» وهمي
 function roundMoney(v){ return Math.round((v + Number.EPSILON)*100)/100 || 0; }
+function fmtAmount(v){ return roundMoney(Number(v)||0).toLocaleString('ar-EG'); }
 function orderRemaining(o){ return roundMoney(orderTotal(o) - (Number(o.paid)||0)); }
 // أجور العمال المدفوعة في فترة (شهر 'YYYY-MM' أو سنة 'YYYY'، ومن غير فترة = الكل). بتتخصم من الصافي.
 function workerWagesTotal(prefix){
@@ -3430,13 +3431,13 @@ function buildReceiptBodyHtml(orderId, opts){
         </table>
         <div class="totals-box">
           <table>
-            <tr><td class="lbl">${escapeHtml(L.extraLabel)}</td><td class="val">${o.extra||0} ج.م</td></tr>
+            <tr><td class="lbl">${escapeHtml(L.extraLabel)}</td><td class="val">${fmtAmount(o.extra)} ج.م</td></tr>
             ${urgentFee>0?`<tr><td class="lbl">🔥 رسوم استعجال</td><td class="val">+${Math.round(urgentFee).toLocaleString('ar-EG')} ج.م</td></tr>`:''}
             ${discount>0?`<tr><td class="lbl">${escapeHtml(L.discountLabel)}</td><td class="val">-${Math.round(discount).toLocaleString('ar-EG')} ج.م</td></tr>`:''}
             ${tax>0?`<tr><td class="lbl">${escapeHtml(L.taxLabel)}</td><td class="val">+${Math.round(tax).toLocaleString('ar-EG')} ج.م</td></tr>`:''}
-            <tr class="total-row"><td class="lbl">${escapeHtml(L.totalLabel)}</td><td class="val">${Math.round(total).toLocaleString('ar-EG')} ج.م</td></tr>
-            <tr><td class="lbl">${escapeHtml(L.paidLabel)}</td><td class="val">${o.paid||0} ج.م</td></tr>
-            <tr><td class="lbl">${escapeHtml(L.remainingLabel)}</td><td class="val ${remaining>0?'remaining-due':'remaining-ok'}">${Math.round(remaining).toLocaleString('ar-EG')} ج.م</td></tr>
+            <tr class="total-row"><td class="lbl">${escapeHtml(L.totalLabel)}</td><td class="val">${fmtAmount(total)} ج.م</td></tr>
+            <tr><td class="lbl">${escapeHtml(L.paidLabel)}</td><td class="val">${fmtAmount(o.paid)} ج.م</td></tr>
+            <tr><td class="lbl">${escapeHtml(L.remainingLabel)}</td><td class="val ${remaining>0?'remaining-due':'remaining-ok'}">${fmtAmount(remaining)} ج.م</td></tr>
             ${typeof oldDebtRows==='function'?oldDebtRows(o):''}
           </table>
         </div>
@@ -3590,13 +3591,13 @@ async function drawReceiptCanvas(orderId){
     [L.receivedLabel, fmtDate(o.dateReceived)],
     [L.deliveryLabel, fmtDate(o.dateDelivery)]
   ];
-  const totalsRows = [[L.extraLabel, (o.extra||0)+' ج.م', false, false]];
+  const totalsRows = [[L.extraLabel, fmtAmount(o.extra)+' ج.م', false, false]];
   if(urgentFee>0) totalsRows.push(['🔥 رسوم استعجال', '+'+Math.round(urgentFee).toLocaleString('ar-EG')+' ج.م', false, false]);
   if(discount>0) totalsRows.push([L.discountLabel, '-'+Math.round(discount).toLocaleString('ar-EG')+' ج.م', false, false]);
   if(tax>0) totalsRows.push([L.taxLabel, '+'+Math.round(tax).toLocaleString('ar-EG')+' ج.م', false, false]);
-  totalsRows.push([L.totalLabel, Math.round(total).toLocaleString('ar-EG')+' ج.م', true, false]);
-  totalsRows.push([L.paidLabel, (o.paid||0)+' ج.م', false, false]);
-  totalsRows.push([L.remainingLabel, Math.round(remaining).toLocaleString('ar-EG')+' ج.م', false, remaining>0]);
+  totalsRows.push([L.totalLabel, fmtAmount(total)+' ج.م', true, false]);
+  totalsRows.push([L.paidLabel, fmtAmount(o.paid)+' ج.م', false, false]);
+  totalsRows.push([L.remainingLabel, fmtAmount(remaining)+' ج.م', false, remaining>0]);
 
   const logoImg = db.workshopLogo ? await loadImageAsync(db.workshopLogo) : null;
 

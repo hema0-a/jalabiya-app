@@ -1,7 +1,7 @@
 /* feature-old-debt.js — المديونية القديمة تظهر مع الطلب الجديد وفاتورته.
    كل طلب بيفضل بقيمته (مفيش ترحيل)، علشان المديونية ماتتحسبش مرتين ولا تظهر كإيراد جديد. */
 (function(){
-  var n = function(v){ return Math.round(v).toLocaleString('ar-EG'); };
+  var n = function(v){ return fmtAmount(v); };
 
   // طلبات سابقة خلصت (جاهزة أو اتسلمت) ولسه عليها فلوس، الأقدم الأول
   function oldOrders(customerId, current){

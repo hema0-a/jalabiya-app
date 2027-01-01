@@ -476,7 +476,7 @@
     var orders = db.orders.filter(function(o) { return o.customerId === id; })
       .sort(function(a, b) { return (a.dateReceived || '').localeCompare(b.dateReceived || ''); });
     var totalPaid = orders.reduce(function(s, o) { return s + (Number(o.paid) || 0); }, 0);
-    var totalRemaining = orders.reduce(function(s, o) { return s + orderRemaining(o); }, 0);
+    var totalRemaining = orders.reduce(function(s, o) { return s + Math.max(0, orderRemaining(o)); }, 0);
     var rowsHtml = orders.length ? orders.map(function(o) {
       return '<tr><td>' + fmtDate(o.dateReceived) + '</td><td>' + escapeHtml(orderTypeLabel(o)) +
         '</td><td>' + orderTotal(o).toLocaleString('ar-EG') + '</td><td>' +
@@ -509,7 +509,7 @@
     var orders = db.orders.filter(function(o) { return o.customerId === id; })
       .sort(function(a, b) { return (a.dateReceived || '').localeCompare(b.dateReceived || ''); });
     var totalPaid = orders.reduce(function(s, o) { return s + (Number(o.paid) || 0); }, 0);
-    var totalRemaining = orders.reduce(function(s, o) { return s + orderRemaining(o); }, 0);
+    var totalRemaining = orders.reduce(function(s, o) { return s + Math.max(0, orderRemaining(o)); }, 0);
     var msg = '🧾 كشف حساب - ' + c.name + '\n' +
       (db.workshopName || 'ورشة تفصيل الجلابيب') + '\n' +
       'تاريخ: ' + fmtDate(todayStr()) + '\n\n' +
@@ -667,7 +667,7 @@
   window.viewFamilyGroup = function(familyName) {
     var data = familyOrdersData(familyName);
     var totalPaid = data.rows.reduce(function(s, x) { return s + (Number(x.order.paid) || 0); }, 0);
-    var totalRemaining = data.rows.reduce(function(s, x) { return s + orderRemaining(x.order); }, 0);
+    var totalRemaining = data.rows.reduce(function(s, x) { return s + Math.max(0, orderRemaining(x.order)); }, 0);
     var rowsHtml = data.rows.map(function(x) {
       return '<div class="card"><div class="row"><h3>' + escapeHtml(x.customer.name) +
         ' - ' + escapeHtml(orderTypeLabel(x.order)) + '</h3>' +
@@ -691,7 +691,7 @@
   window.printFamilyStatement = function(familyName) {
     var data = familyOrdersData(familyName);
     var totalPaid = data.rows.reduce(function(s, x) { return s + (Number(x.order.paid) || 0); }, 0);
-    var totalRemaining = data.rows.reduce(function(s, x) { return s + orderRemaining(x.order); }, 0);
+    var totalRemaining = data.rows.reduce(function(s, x) { return s + Math.max(0, orderRemaining(x.order)); }, 0);
     var rowsHtml = data.rows.length ? data.rows.map(function(x) {
       return '<tr><td>' + escapeHtml(x.customer.name) + '</td><td>' + fmtDate(x.order.dateReceived) +
         '</td><td>' + escapeHtml(orderTypeLabel(x.order)) + '</td><td>' +
