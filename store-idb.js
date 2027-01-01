@@ -25,9 +25,9 @@
   // أي قائمة تانية (workers, inventoryLog...) بتفضل جوه 'main' لأنها صغيرة.
   var COLLECTIONS = ['customers', 'orders', 'payments', 'expenses', 'commitments',
     'houseExpenses', 'commitmentPayments', 'personalLoans', 'trash', 'workerPayments',
-    'tasks', 'shopping', 'jameyas', 'lending'];
+    'tasks', 'shopping', 'jameyas', 'lending', 'workers', 'workerAdjustments'];
   // قوائم كانت جوه 'main' وبقت سجلات مستقلة: بتتنقل مرة واحدة عند التحميل
-  var FROM_MAIN = ['tasks', 'shopping'];
+  var FROM_MAIN = ['tasks', 'shopping', 'workers', 'workerAdjustments'];
 
   /* ---------- أدوات ---------- */
   // بصمة 53-bit سريعة (cyrb53) — تصادمها مهمل عمليًا لسجلات الورشة
@@ -133,7 +133,8 @@
       (main[c] || []).forEach(function (it, i) {
         if (!isObj(it)) return;
         if (it.id == null) it.id = newId();
-        if (!it.updatedAt) it.updatedAt = Date.now();
+        // العمال: ختم قديم، عشان جهاز اتحدث متأخر ببيانات قديمة ما يكتبش فوق اللي اترفع قبله
+        if (!it.updatedAt) it.updatedAt = (c === 'workers' || c === 'workerAdjustments') ? 1 : Date.now();
         var id = String(it.id);
         if (have[c + '|' + id]) return;
         var r = { c: c, id: id, i: i, v: it };
