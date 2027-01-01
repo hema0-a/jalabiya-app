@@ -72,12 +72,29 @@
     return (db.workerPayments||[]).filter(p=>p.workerId===workerId).reduce((s,p)=>s+Number(p.amount||0),0);
   }
 
+  // الشهور اللي مرتبها استحق: المرتب بينزل آخر يوم في الشهر، من شهر البداية، ومن غير فترات الإيقاف
+  function salaryMonths(w){
+    const m = /^(\d{4})-(\d{2})$/.exec(w.salaryStart||'');
+    if(!m) return null;
+    const today = todayStr(), out = [];
+    for(let y=+m[1], mo=+m[2]; out.length<600; mo++){
+      if(mo>12){ mo=1; y++; }
+      const end = localYMD(new Date(y, mo, 0));
+      if(end>today) break;
+      if(!(w.pauses||[]).some(p=>p.from<=end && (!p.to || end<p.to))) out.push({month:end.slice(0,7), date:end});
+    }
+    return out;
+  }
+  // عامل قديم من غير شهر بداية (أو متوقف من قبل التحديث) بيفضل على الحساب القديم لحد ما يتحدد
+  function needsSalaryStart(w){ return !w.salaryStart || (w.active===false && !(w.pauses||[]).length); }
+
   function calcWorkerDue(w){
     ensureWorkersDefaults();
     const lines = workerPieceLines(w);
     const pieces = lines.reduce((s,x)=>s+x.qty,0);
     const pieceDue = w.payType==='piece' || w.payType==='both' ? lines.reduce((s,x)=>s+x.amount,0) : 0;
-    const monthlyDue = w.payType==='monthly' || w.payType==='both' ? (Number(w.monthlySalary)||0) : 0;
+    const months = needsSalaryStart(w) ? 1 : salaryMonths(w).length;
+    const monthlyDue = w.payType==='monthly' || w.payType==='both' ? (Number(w.monthlySalary)||0)*months : 0;
     const adjust = (db.workerAdjustments||[]).filter(a=>a.workerId===w.id)
       .reduce((s,a)=>s+(a.kind==='deduct'?-1:1)*(Number(a.amount)||0),0);
     const totalEarned = pieceDue + monthlyDue + adjust;
@@ -202,6 +219,7 @@
       </div>
       <div class="field" id="workerMonthlyField"><label>الأجر الثابت الشهري (ج.م)</label><input id="f_workerMonthly" type="number" min="0" value="${w?w.monthlySalary||0:0}"></div>
       <div class="field" id="workerPieceField"><label>سعر القطعة (ج.م لكل قطعة يشتغلها)</label><input id="f_workerPiece" type="number" min="0" value="${w?w.pieceRate||0:0}"></div>
+      <div class="field" id="workerStartField"><label>المرتب محسوب من شهر (بينزل آخر كل شهر)</label><input id="f_workerStart" type="month" value="${w?(w.salaryStart||''):todayStr().slice(0,7)}"></div>
       <div id="workerTypeRates"><div class="meta" style="margin:4px 0;">سعر القطعة لكل نوع (سيبه فاضي علشان ياخد السعر العام اللي فوق):</div>
       ${typeNames(w).map(t=>`<div style="display:flex;align-items:center;gap:8px;padding:3px 0;"><label style="flex:1;">${escapeHtml(t)}</label><input class="wtr" data-type="${escapeHtml(t)}" type="number" min="0" inputmode="decimal" value="${w&&w.typeRates&&w.typeRates[t]!==undefined?w.typeRates[t]:''}" style="width:100px;"></div>`).join('')}</div>
       <button class="btn" onclick="saveWorker(${w?`'${w.id}'`:'null'})">💾 حفظ</button>
@@ -213,6 +231,7 @@
   window.onWorkerPayTypeChange = function(){
     const type = document.getElementById('f_workerPayType').value;
     document.getElementById('workerMonthlyField').style.display = (type==='monthly'||type==='both') ? 'block':'none';
+    document.getElementById('workerStartField').style.display = (type==='monthly'||type==='both') ? 'block':'none';
     document.getElementById('workerPieceField').style.display = (type==='piece'||type==='both') ? 'block':'none';
     document.getElementById('workerTypeRates').style.display = (type==='piece'||type==='both') ? 'block':'none';
   };
@@ -224,7 +243,9 @@
     const payType = document.getElementById('f_workerPayType').value;
     const monthlySalary = Number(document.getElementById('f_workerMonthly').value)||0;
     const pieceRate = Number(document.getElementById('f_workerPiece').value)||0;
+    const salaryStart = document.getElementById('f_workerStart').value.trim();
     const typeRates = {};
+    if(payType!=='piece' && !/^\d{4}-(0[1-9]|1[0-2])$/.test(salaryStart)){ toast('اختار شهر بداية المرتب'); return; }
     Array.prototype.forEach.call(document.querySelectorAll('.wtr'), el=>{
       if(el.value.trim()!=='') typeRates[el.getAttribute('data-type')] = Math.max(0, Number(el.value)||0);
     });
@@ -250,9 +271,9 @@
           o.workerTypeRates = snaps; o.updatedAt = Date.now();
         });
       }
-      Object.assign(w, {name, payType, monthlySalary, pieceRate, typeRates});
+      Object.assign(w, {name, payType, monthlySalary, pieceRate, typeRates, salaryStart});
     } else {
-      db.workers.push({id:uid(), name, payType, monthlySalary, pieceRate, typeRates, active:true});
+      db.workers.push({id:uid(), name, payType, monthlySalary, pieceRate, typeRates, salaryStart, active:true});
     }
     saveDB();
     closeModal();
@@ -263,7 +284,7 @@
   window.deactivateWorker = async function(id){
     if(!await appConfirm('إيقاف هذا العامل؟ (مش هيتحذف، بس هيتشال من قايمة الإسناد للطلبات الجديدة)')) return;
     const w = db.workers.find(x=>x.id===id);
-    if(w) w.active = false;
+    if(w){ w.active = false; w.pauses = (w.pauses||[]).concat({from:todayStr()}); }
     saveDB();
     toast('تم الإيقاف');
     renderWorkersPage();
@@ -271,7 +292,7 @@
 
   window.reactivateWorker = function(id){
     const w = db.workers.find(x=>x.id===id);
-    if(w) w.active = true;
+    if(w){ w.active = true; (w.pauses||[]).forEach(p=>{ if(!p.to) p.to = todayStr(); }); }
     saveDB();
     renderWorkersPage();
   };
@@ -362,6 +383,10 @@
       lines.forEach(x=>{ const c = customerById(x.o.customerId); out.push(fmtDate(x.o.dateReceived)+' — '+(c?c.name:'عميل محذوف')+':'+(x.estimated?' (تقديري)':'')); x.parts.forEach(p=>out.push('   '+p.type+': '+qtyText(p.qty)+' × '+money(p.rate)+' = '+money(p.qty*p.rate))); });
       out.push('مجموع الشغل: '+money(lines.reduce((s,x)=>s+x.amount,0)));
     }
+    if(w.payType!=='piece' && !needsSalaryStart(w)){
+      const sal = salaryMonths(w).filter(x=>inRange(x.date));
+      if(sal.length){ out.push('', 'المرتبات المستحقة:'); sal.forEach(x=>out.push(x.month+' — '+money(w.monthlySalary))); }
+    }
     out.push('', 'الدفعات:');
     pays.forEach(p=>out.push(fmtDate(p.date)+' — '+money(p.amount)+(p.kind==='advance'?' (سلفة)':'')+(p.note?' — '+p.note:'')));
     const adj = (db.workerAdjustments||[]).filter(a=>a.workerId===w.id && inRange(a.date));
@@ -451,7 +476,8 @@
       const payLabel = w.payType==='monthly'?'ثابت شهري':(w.payType==='piece'?'بالقطعة':'ثابت + قطعة');
       return `<div class="card" style="${w.active===false?'opacity:.6;':''}">
         <div class="row"><h3>👷 ${escapeHtml(w.name)}${w.active===false?' <span class="meta">(متوقف)</span>':''}</h3><b style="color:${d.remaining>0?'var(--danger)':'var(--primary)'};">${Math.round(d.remaining).toLocaleString('ar-EG')} ج.م</b></div>
-        <div class="meta">💼 ${payLabel}${w.payType!=='monthly'?` — ${d.pieces} قطعة = ${Math.round(d.pieceDue).toLocaleString('ar-EG')} ج.م`:''}${w.payType!=='piece'?` ${w.payType==='both'?'+ ':''}الثابت الشهري ${Number(w.monthlySalary).toLocaleString('ar-EG')} ج.م`:''}</div>
+        <div class="meta">💼 ${payLabel}${w.payType!=='monthly'?` — ${d.pieces} قطعة = ${Math.round(d.pieceDue).toLocaleString('ar-EG')} ج.م`:''}${w.payType!=='piece'?` ${w.payType==='both'?'+ ':''}الثابت الشهري ${Number(w.monthlySalary).toLocaleString('ar-EG')} ج.م${needsSalaryStart(w)?'':` × ${salaryMonths(w).length.toLocaleString('ar-EG')} شهر`}`:''}</div>
+        ${w.payType!=='piece' && needsSalaryStart(w) ? '<div class="meta" style="color:var(--danger);">⚠️ المرتب محسوب مرة واحدة بس — حدد شهر البداية من «تعديل»</div>' : ''}
         <div class="meta">📊 إجمالي المستحق: ${Math.round(d.totalEarned).toLocaleString('ar-EG')} ج.م — المدفوع: ${Math.round(d.paid).toLocaleString('ar-EG')} ج.م</div>
         ${workBreakdown(w)}
         <div class="field-row2" style="margin-top:6px;">
