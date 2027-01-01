@@ -1,11 +1,12 @@
 /* feature-orders-tidy.js — صفحة الطلبات: زر الخطوة التالية، كارت أقصر، تحديد عند الطلب، وعدد على الأزرار.
    مفيش حذف لأي وظيفة. لإلغائه: شيله من boot-loader.js */
 (function(){
-  var n = function(v){ return Math.round(v).toLocaleString('ar-EG'); };
+  var n = function(v){ return fmtAmount(v); };
   var css = document.createElement('style');
   css.textContent = '#ordersList .card>.btn-row>.btn{padding:7px 6px!important;font-size:12.5px!important;min-height:0!important;height:auto!important}'
     + '#ordersList:not(.bulk-on) .card>label:has(.bulkChk){display:none!important}'
-    + '#ordersList .next-step{width:100%;margin:8px 0 4px}'
+    + '#ordersList .next-step{width:100%;margin:8px 0 10px;padding:18px 10px!important;font-size:20px!important;font-weight:800;min-height:64px}'
+    + '#ordersList .money-line{margin:8px 0 0;font-size:14px;font-weight:700;text-align:center}'
     // أربع حالات في صف واحد، والأداتين في صف تحتهم
     + '#orderStatusFilters{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px!important;overflow:visible!important}'
     + '#orderStatusFilters>.btn{margin:0!important;padding:7px 2px!important;min-width:0!important;min-height:0!important;height:auto!important;width:100%!important;font-size:11.5px!important;line-height:1.3!important;white-space:normal!important}'
@@ -35,6 +36,13 @@
       b.type = 'button'; b.className = 'btn sm accent next-step'; b.textContent = step[1];
       b.addEventListener('click', function(){ window[step[0]](o.id); });
       card.insertBefore(b, row);
+      // تفصيل المبلغ فوق الزر علشان يبان الرقم اللي عليه جه منين
+      if(orderTotal(o)>0){
+        var line = document.createElement('div');
+        line.className = 'money-line';
+        line.textContent = 'الإجمالي '+n(orderTotal(o))+' · المدفوع '+n(Number(o.paid)||0)+' · الباقي '+n(Math.max(0, orderRemaining(o)));
+        card.insertBefore(line, b);
+      }
     });
   }
 
