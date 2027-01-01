@@ -46,6 +46,27 @@
     });
   }
 
+  // كارت أقصر: الظاهر «فاتورة واتساب» و«المزيد» بس، وباقي الأزرار بتدخل جوه «المزيد»
+  function compact(list){
+    Array.prototype.forEach.call(list.querySelectorAll('.card[data-order-id]'), function(card){
+      var row = card.querySelector(':scope > .btn-row');
+      var menu = row && row.querySelector('.card-more-menu');
+      if(!menu) return;
+      var extra = Array.prototype.filter.call(row.children, function(el){
+        var t = el.textContent.trim();
+        return el.tagName==='BUTTON' && t!=='⋮ المزيد' && t.indexOf('فاتورة واتساب')<0;
+      });
+      var statement = card.querySelector(':scope > .sh-statement');
+      if(statement) extra.push(statement);
+      var first = menu.firstChild;
+      extra.forEach(function(b){
+        b.classList.remove('sm','outline','secondary','accent','danger');
+        b.style.cssText = 'display:block;width:100%;text-align:start;background:none;border:none;border-bottom:1px solid var(--border);padding:13px 14px;font-size:15px;color:var(--text);border-radius:0;flex:none;';
+        menu.insertBefore(b, first);
+      });
+    });
+  }
+
   function counts(){
     var bar = document.getElementById('orderStatusFilters');
     if(!bar) return;
@@ -74,8 +95,10 @@
     var list = document.getElementById('ordersList');
     if(!list) return;
     bulkToggle(list);
-    var apply = function(){ cards(list); counts(); };
+    var apply = function(){ cards(list); counts(); setTimeout(function(){ compact(list); }, 0); };
     new MutationObserver(apply).observe(list, {childList:true});
+    // أزرار بتتضاف للكارت بعد رسمه (زي كشف الحساب)
+    new MutationObserver(function(){ compact(list); }).observe(list, {childList:true, subtree:true});
     apply();
   }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', init); else init();
