@@ -31,10 +31,13 @@
       + '<div class="field"><label>موعد التسليم (مقترح)</label><input id="q_date" type="date"></div>'
       + '<div class="field"><label>العربون (ج.م)</label><input id="q_paid" type="number" min="0" inputmode="numeric"></div>'
       + '<div id="q_total" style="font-weight:700;margin:6px 0;"></div>'
+      + '<div id="q_rest" style="font-weight:700;"></div><div id="q_season" style="color:var(--danger);font-weight:700;"></div>'
       + '<button class="btn" id="q_save" onclick="saveQuickOrder()">💾 حفظ</button>');
     el('q_name').addEventListener('change', customerChanged);
     el('q_phone').addEventListener('change', customerChanged);
     el('q_urgent').addEventListener('change', suggest);
+    el('q_paid').addEventListener('input', showRest);
+    el('q_date').addEventListener('change', showRest);
     el('q_date').addEventListener('change', function(){ st.dateEdited = true; });
     Array.prototype.forEach.call(document.querySelectorAll('.q_type'), function(b){
       b.addEventListener('click', function(){
@@ -89,14 +92,26 @@
   window.quickQty = function(k,d){ st.items[k].qty += d; if(st.items[k].qty<1) st.items.splice(k,1); renderItems(); };
   window.quickPrice = function(k,v){ st.items[k].price = Math.max(0, Number(v)||0); suggest(); };
 
+  // الباقي بعد العربون (بنفس حساب الإجمالي اللي هيتحفظ)، وتنبيه موسم العيد
+  function showRest(){
+    var urgent = el('q_urgent').checked;
+    var total = orderTotal({items: st.items.map(function(i){ return {qty:i.qty, unitPrice:i.price, addons:i.addons}; }), urgent:urgent, urgentFeePercent: urgent ? Number(db.urgentFeeDefaultPercent)||0 : 0});
+    var rest = roundMoney(total - (Number(el('q_paid').value)||0));
+    el('q_rest').textContent = !total ? '' : rest<0 ? 'العربون أكبر من الإجمالي' : 'الباقي: '+fmtAmount(rest)+' ج.م';
+    el('q_rest').style.color = rest ? 'var(--danger)' : '';
+    var work = st.items.reduce(function(s,i){ return s+i.qty*(i.price+addonsPrice(i))*typeWeight(i.name); }, 0);
+    el('q_season').textContent = window.seasonWarning ? seasonWarning(el('q_date').value, work) : '';
+  }
+
   function suggest(){
     var total = roundMoney(st.items.reduce(function(s,i){ return s+i.qty*(i.price+addonsPrice(i)); }, 0));
     var work = st.items.reduce(function(s,i){ return s+i.qty*(i.price+addonsPrice(i))*typeWeight(i.name); }, 0);
     el('q_total').textContent = total ? 'الإجمالي: '+fmtAmount(total)+' ج.م' : '';
-    if(st.dateEdited || !work) return;
+    if(st.dateEdited || !work){ showRest(); return; }
     var urgent = el('q_urgent').checked;
     var plan = capacityPlan({size:work, capacity: urgent ? undefined : normalCapacity()});
     el('q_date').value = plan.earliest ? (urgent ? plan.earliest : addWorkDaysAfter(plan.earliest, safetyWorkDays())) : '';
+    showRest();
   }
 
   window.saveQuickOrder = async function(){

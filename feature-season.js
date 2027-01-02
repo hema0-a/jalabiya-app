@@ -62,6 +62,36 @@
     document.getElementById('seasonBox').innerHTML = html();
   }
 
+  // تنبيه للطلب الجديد اللي ميعاده قبل العيد: المكان خلص، أو فات آخر موعد للقماش
+  function seasonWarning(date, work){
+    if(!date || !(work>0)) return '';
+    var s = seasonPlan();
+    if(s.ended || date>=s.eid) return '';
+    if(work > s.free) return '⛔ مفيش مكان كفاية قبل العيد (الفاضي '+num(s.free)+' ج.م)';
+    if(s.last < todayStr()) return '⛔ فات آخر موعد لاستلام قماش العيد';
+    return '';
+  }
+  window.seasonWarning = seasonWarning;
+
+  function showInOrder(){
+    var box = document.getElementById('orderTotalsBox'), date = document.getElementById('f_dateDelivery'), paid = document.getElementById('f_paid');
+    if(!box || !date || !paid || paid.disabled) return;
+    var line = document.getElementById('seasonWarn');
+    if(!line){
+      line = document.createElement('div'); line.id = 'seasonWarn';
+      line.style.cssText = 'color:var(--danger);font-weight:700;margin-top:6px;';
+      box.appendChild(line);
+    }
+    var text = seasonWarning(date.value, formWorkValue());
+    if(line.textContent!==text) line.textContent = text;
+  }
+  var timer = null;
+  function later(){
+    clearTimeout(timer);
+    timer = setTimeout(function(){ try{ showInOrder(); }catch(e){ console.warn('[season]', e); } }, 60);
+  }
+  ['input','change','click'].forEach(function(t){ document.addEventListener(t, later, true); });
+
   function init(){
     var list = document.getElementById('garmentTypesList');
     if(list && !document.getElementById('sharePricesBtn')){

@@ -46,7 +46,14 @@
     var item = list.find(function(x){ return x.id===moveId; }); if(!item) return;
     if(!await appConfirm('تمسح الحركة دي ('+money(item.amount)+')؟', {okText:'امسح'})) return;
     db[listName] = (db[listName]||[]).filter(function(x){ return x.id!==moveId; });
-    refresh(); toast('اتمسحت');
+    refresh();
+    setUndo('مسح الحركة', function(){
+      if((db[listName]||[]).some(function(x){ return x.id===item.id; })) return;
+      item.updatedAt = Date.now(); // علشان المزامنة ما تمسحهاش تاني
+      (db[listName] = db[listName] || []).push(item);
+      saveDB(); refresh();
+    });
+    toast('اتمسحت — زر «تراجع» في الرئيسية');
   };
 
   window.openAssignWork = function(id){
