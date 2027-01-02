@@ -47,6 +47,34 @@
     list().push({name:name, price:price}); saveDB(); render();
   };
 
+  /* ---------- سؤال قبل حفظ طلب سعره فاضي أو عدده غلط ---------- */
+  function problems(){
+    var out = [];
+    document.querySelectorAll('#itemsContainer .item-row').forEach(function(row){
+      var sel = row.querySelector('.it-type');
+      var name = sel.value==='__custom__' ? row.querySelector('.it-custom').value.trim() : (sel.value ? sel.options[sel.selectedIndex].text : '');
+      if(!name) return;
+      var price = row.querySelector('.it-price').value, qty = Number(row.querySelector('.it-qty').value);
+      if(price==='' || Number(price)===0) out.push('«'+name+'» من غير سعر');
+      if(!(qty>=1)) out.push('«'+name+'» عدده غلط، وهيتحفظ 1');
+    });
+    return out;
+  }
+  var approved = false;
+  // بنمسك ضغطة «حفظ» قبل ما توصل للزر، فمفيش أي جزء من الحفظ يبدأ قبل الموافقة
+  document.addEventListener('click', function(e){
+    var btn = e.target.closest && e.target.closest('[onclick^="saveOrder("]');
+    if(!btn || approved) return;
+    var list = problems();
+    if(!list.length) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    appConfirm(list.join('، ')+'. تحفظ كده؟', {okText:'أيوه، احفظ', cancelText:'أرجع أعدّل', danger:false}).then(function(ok){
+      if(!ok) return;
+      approved = true;
+      try{ btn.click(); } finally { approved = false; }
+    });
+  }, true);
+
   function init(){
     var orig = window.renderSettings;
     if(typeof orig==='function') window.renderSettings = function(){

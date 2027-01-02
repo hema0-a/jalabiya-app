@@ -64,12 +64,25 @@
     el('q_known').textContent = msg;
   }
 
+  // إضافات الصنف: المتضافة تتشال بـ ✕، والمحفوظة تتضاف بضغطة
+  function addonChips(item,k){
+    var mine = item.addons || [];
+    var html = mine.map(function(a,j){ return '<button type="button" class="btn sm" style="flex:none;" onclick="quickAddonOff('+k+','+j+')">'+escapeHtml(a.name)+' +'+fmtAmount(a.price)+' ✕</button>'; }).join('')
+      + (db.addonCatalog||[]).map(function(a,j){
+          if(mine.some(function(x){ return x.name===a.name; })) return '';
+          return '<button type="button" class="btn sm outline q_addon" style="flex:none;" onclick="quickAddonOn('+k+','+j+')">+ '+escapeHtml(a.name)+' '+fmtAmount(a.price)+'</button>';
+        }).join('');
+    return html ? '<div style="display:flex;flex-wrap:wrap;gap:6px;padding-bottom:8px;border-bottom:1px solid var(--border);">'+html+'</div>' : '';
+  }
+  window.quickAddonOn = function(k,j){ var a = db.addonCatalog[j]; st.items[k].addons = (st.items[k].addons||[]).concat({name:a.name, price:a.price}); renderItems(); };
+  window.quickAddonOff = function(k,j){ st.items[k].addons = st.items[k].addons.filter(function(x,n){ return n!==j; }); renderItems(); };
+
   function renderItems(){
     el('q_items').innerHTML = st.items.map(function(i,k){
       return '<div style="display:flex;align-items:center;gap:8px;padding:6px 0;"><b style="flex:1;">'+escapeHtml(i.name)+'</b>'
         + '<button type="button" class="btn sm outline" onclick="quickQty('+k+',-1)">−</button><b>'+n(i.qty)+'</b>'
         + '<button type="button" class="btn sm outline" onclick="quickQty('+k+',1)">+</button>'
-        + '<input type="number" min="0" value="'+i.price+'" aria-label="سعر القطعة" style="width:80px;" onchange="quickPrice('+k+',this.value)"></div>';
+        + '<input type="number" min="0" value="'+i.price+'" aria-label="سعر القطعة" style="width:80px;" onchange="quickPrice('+k+',this.value)"></div>' + addonChips(i,k);
     }).join('');
     suggest();
   }
@@ -77,9 +90,9 @@
   window.quickPrice = function(k,v){ st.items[k].price = Math.max(0, Number(v)||0); suggest(); };
 
   function suggest(){
-    var total = st.items.reduce(function(s,i){ return s+i.qty*i.price; }, 0);
-    var work = st.items.reduce(function(s,i){ return s+i.qty*i.price*typeWeight(i.name); }, 0);
-    el('q_total').textContent = total ? 'الإجمالي: '+n(total)+' ج.م' : '';
+    var total = roundMoney(st.items.reduce(function(s,i){ return s+i.qty*(i.price+addonsPrice(i)); }, 0));
+    var work = st.items.reduce(function(s,i){ return s+i.qty*(i.price+addonsPrice(i))*typeWeight(i.name); }, 0);
+    el('q_total').textContent = total ? 'الإجمالي: '+fmtAmount(total)+' ج.م' : '';
     if(st.dateEdited || !work) return;
     var urgent = el('q_urgent').checked;
     var plan = capacityPlan({size:work, capacity: urgent ? undefined : normalCapacity()});
@@ -95,6 +108,8 @@
     if(phone && !isValidEgyptPhone(phone)){ toast('رقم الهاتف غير صحيح'); return; }
     if(!items.length){ toast('اضغط على نوع التفصيل'); return; }
     if(!date || date<todayStr()){ toast('راجع موعد التسليم'); return; }
+    var free = items.filter(function(i){ return !(i.price>0); }).map(function(i){ return i.name; });
+    if(free.length && !await appConfirm('«'+free.join('، ')+'» من غير سعر. تحفظ كده؟', {okText:'أيوه، احفظ', danger:false})) return;
     // نفس حساب الإجمالي اللي هيتحفظ بيه الطلب، قبل ما نضيف أي عميل
     var feeEl = db.urgentFeeDefaultPercent;
     var total = orderTotal({items: items.map(function(i){ return {qty:i.qty, unitPrice:i.price, addons:i.addons}; }), urgent:urgent, urgentFeePercent: urgent ? Number(feeEl)||0 : 0});
