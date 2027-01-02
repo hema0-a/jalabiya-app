@@ -143,30 +143,60 @@
   };
 
   // ---------- استلم ودفع الباقي بضغطة واحدة ----------
+  // خانة المبلغ فيها الباقي كله، ولو الزبون دفع أقل يتعدّل والفرق يفضل دين. بترجّع null لو اتلغى
+  function askPaid(who, left){
+    return new Promise(function(resolve){
+      var ov = document.createElement('div');
+      ov.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:20px;';
+      ov.innerHTML = '<div style="background:var(--card,#fff);color:inherit;border-radius:14px;max-width:380px;width:100%;padding:16px;">'
+        + '<div style="font-weight:800;margin-bottom:8px;">'+escapeHtml(who)+' — الباقي '+fmtAmount(left)+' ج.م</div>'
+        + '<label class="meta">دفع كام دلوقتي؟</label>'
+        + '<input id="f_deliverPaid" type="number" inputmode="decimal" value="'+left+'" style="width:100%;font-size:20px;margin:6px 0;">'
+        + '<div id="deliverDebt" class="meta" style="min-height:22px;font-weight:700;color:var(--danger);"></div>'
+        + '<div style="display:flex;gap:8px;"><button type="button" data-a="no" class="btn outline" style="flex:1;">إلغاء</button>'
+        + '<button type="button" data-a="ok" class="btn" style="flex:1;">أيوه، سجّل</button></div></div>';
+      document.body.appendChild(ov);
+      var input = ov.querySelector('#f_deliverPaid'), note = ov.querySelector('#deliverDebt'), ok = ov.querySelector('[data-a="ok"]');
+      input.addEventListener('focus', function(){ input.select(); });
+      input.addEventListener('input', function(){
+        var v = input.value==='' ? NaN : Number(input.value), bad = !(v>=0 && v<=left);
+        ok.disabled = bad;
+        note.textContent = bad ? 'اكتب مبلغ من صفر لحد '+fmtAmount(left) : (v<left ? 'هيفضل عليه '+fmtAmount(roundMoney(left-v))+' ج.م' : '');
+      });
+      ov.addEventListener('click', function(e){
+        var a = e.target.getAttribute('data-a');
+        if(!a || (a==='ok' && ok.disabled)) return;
+        ov.remove();
+        resolve(a==='ok' ? roundMoney(Number(input.value)) : null);
+      });
+    });
+  }
+
   window.payAndDeliver = async function(id){
     var o = find(id); if(!o || o.status==='تم التسليم') return;
     var left = Math.max(0, orderRemaining(o));
     if(!left) return;
-    var ok = await appConfirm(name(o)+' استلم ودفع '+n(left)+' ج.م؟', {okText:'أيوه، سجّل', danger:false});
-    if(!ok) return;
+    var amount = await askPaid(name(o), left);
+    if(amount===null) return;
     o = find(id); // ممكن المزامنة تكون غيّرت الطلب وإحنا مستنيين التأكيد
     if(!o || o.status==='تم التسليم' || Math.max(0, orderRemaining(o))!==left){ toast('الطلب اتغيّر، راجعه تاني'); return; }
     var before = {paid:o.paid, status:o.status, deliveredDate:o.deliveredDate, workStartedAt:o.workStartedAt, actualMinutes:o.actualMinutes};
     var queue = (db.queueManualOrder||[]).slice();
-    var payment = {id:uid(), orderId:id, amount:left, date:todayStr()};
+    var payment = {id:uid(), orderId:id, amount:amount, date:todayStr()};
+    var debt = roundMoney(left - amount);
     finalizeWorkTimeIfRunning(o);
-    o.paid = (Number(o.paid)||0) + left;
+    o.paid = roundMoney((Number(o.paid)||0) + amount);
     o.status = 'تم التسليم'; o.deliveredDate = todayStr(); o.updatedAt = Date.now();
-    db.payments.push(payment);
+    if(amount>0) db.payments.push(payment);
     db.queueManualOrder = queue.filter(function(x){ return x!==id; });
-    logActivity('✅ تسليم ودفع '+n(left)+' ج.م من '+name(o));
+    logActivity('✅ تسليم ودفع '+fmtAmount(amount)+' ج.م من '+name(o)+(debt>0?' — باقي عليه '+fmtAmount(debt):''));
     setUndo('التسليم والدفعة', function(){
       Object.assign(o, before); o.updatedAt = Date.now();
       db.payments = db.payments.filter(function(p){ return p.id!==payment.id; });
       db.queueManualOrder = queue;
       saveDB(); renderAll();
     });
-    saveDB(); renderAll(); toast('اتسلّم واتسجلت الدفعة ✅');
+    saveDB(); renderAll(); toast(debt>0 ? 'اتسلّم ✅ وباقي على الزبون '+fmtAmount(debt)+' ج.م' : 'اتسلّم واتسجلت الدفعة ✅');
   };
 
   // ---------- تحويل عدة طلبات إلى «جاهز» ----------
