@@ -1250,6 +1250,16 @@ function orderTypeLabel(o){
   }
   return (o.qty && o.qty>1) ? (o.qty+' × '+(o.type||'')) : (o.type||'');
 }
+// رسالة «طلبك جاهز» واحدة لكل الأزرار: الأصناف والمتبقي والمديونية السابقة
+function readyMessageText(o){
+  const c = db.customers.find(x=>x.id===o.customerId);
+  const left = Math.max(0, orderRemaining(o));
+  return (db.workshopName||'ورشة تفصيل الجلابيب')+' 🧵\n'
+    + 'أهلاً '+(c?c.name:'')+'، طلبك ('+orderTypeLabel(o)+') جاهز للاستلام ✅'
+    + (left ? '\nالمتبقي: '+fmtAmount(left)+' ج.م' : '')
+    + (typeof oldDebtNote==='function' ? oldDebtNote(o) : '')
+    + '\nفي انتظارك في أقرب وقت يناسبك 🙏';
+}
 function itemsBreakdownLines(o){
   if(Array.isArray(o.items) && o.items.length){
     return linesWithAddons(o.items).map(it=>`${it.addon?'   ':'- '}${((it.qty||1)>1&&!it.addon?(it.qty+' × '):'')}${it.type}${it.addon&&(it.qty||1)>1?' (×'+it.qty+')':''}: ${((it.qty||1)*(Number(it.unitPrice)||0)).toLocaleString('ar-EG')} ج.م`);

@@ -121,9 +121,7 @@
     if(!c || !c.phone){ toast('لا يوجد رقم هاتف مسجل لهذا العميل'); return; }
     var phone = c.phone.replace(/[^0-9]/g,'');
     if(phone.indexOf('0')===0) phone = '2'+phone;
-    var msg = (db.workshopName||'ورشة تفصيل الجلابيب')+' 🧵\n'
-      + 'حضرتك، طلبك ('+orderTypeLabel(o)+') بقى جاهز للاستلام ✅\n'
-      + 'في انتظار حضرتك في أقرب وقت يناسبك 🙏';
+    var msg = readyMessageText(o);
     openWhatsAppChat(phone, msg);
     o.readyNotifiedAt = todayStr();
     saveDB();

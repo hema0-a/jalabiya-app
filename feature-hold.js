@@ -115,11 +115,7 @@
     var phone = String(c.phone).replace(/[^0-9]/g,'');
     if(phone.startsWith('0')) phone = '2'+phone;
     var left = Math.max(0,orderRemaining(o));
-    openWhatsAppChat(phone, (db.workshopName||'ورشة تفصيل الجلابيب')+' 🧵\n'
-      + 'أهلاً '+c.name+'، طلبك ('+orderTypeLabel(o)+') جاهز للاستلام ✅'
-      + (left ? '\nالمتبقي: '+n(left)+' ج.م' : '')
-      + (typeof oldDebtNote==='function' ? oldDebtNote(o) : '')
-      + '\nفي انتظارك في أقرب وقت يناسبك 🙏');
+    openWhatsAppChat(phone, readyMessageText(o));
     o.readyNotifiedAt = todayStr(); o.updatedAt = Date.now(); saveDB(); renderHome();
   };
 

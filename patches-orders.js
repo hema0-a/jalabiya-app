@@ -137,7 +137,7 @@
      ============================================================ */
   function buildReadyMessage(o, c) {
     var shopName = db.workshopName || 'ورشة تفصيل الجلابيب';
-    return 'مرحبًا ' + c.name + '، طلبك (' + orderTypeLabel(o) + ') بقى جاهز للاستلام من ' + shopName + '. تقدر تمر تستلمه في أقرب وقت يناسبك 🙏';
+    return readyMessageText(o);
   }
 
   var origSOReady = saveOrder;
