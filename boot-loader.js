@@ -81,6 +81,7 @@
     'feature-finance-tabs.js',
     'feature-harmony.js',
     'feature-workers-plus.js',
+    'feature-addons.js',
     'feature-wage-check.js',
     'feature-personal-tidy.js',
     'feature-today-page.js',

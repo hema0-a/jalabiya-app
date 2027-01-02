@@ -2473,6 +2473,11 @@ function addonRowHtml(a){
     <button type="button" class="btn sm outline" onclick="this.parentNode.remove();recalcItemsTotal()" aria-label="حذف الإضافة">✕</button></div>`;
 }
 function addAddonRow(btn, a){ btn.closest('.item-row').querySelector('.it-addons').insertAdjacentHTML('beforeend', addonRowHtml(a)); recalcItemsTotal(); }
+function addSavedAddon(btn, i){
+  const a = (db.addonCatalog||[])[i]; if(!a) return;
+  if(rowAddons(btn.closest('.item-row')).some(x=>x.name===a.name)){ toast('الإضافة دي متضافة للصنف'); return; }
+  addAddonRow(btn, a);
+}
 // اختيار إضافة محفوظة بيملأ سعرها
 function onAddonName(input){
   const saved = (db.addonCatalog||[]).find(x=>x.name===input.value.trim());
@@ -2509,6 +2514,7 @@ function itemRowHtml(item){
       </div>
       <div class="it-addons">${(item.addons||[]).map(addonRowHtml).join('')}</div>
       <datalist id="addonList">${(db.addonCatalog||[]).map(a=>`<option value="${escapeHtml(a.name)}">`).join('')}</datalist>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px;">${(db.addonCatalog||[]).map((a,i)=>`<button type="button" class="btn sm secondary addon-chip" style="flex:none;" onclick="addSavedAddon(this,${i})">${escapeHtml(a.name)} +${fmtAmount(a.price)}</button>`).join('')}</div>
       <button type="button" class="btn sm outline" style="margin:0 0 8px;" onclick="addAddonRow(this)">➕ إضافة للصنف (سعر للقطعة)</button>
       <button type="button" class="btn sm danger" onclick="removeItemRow(this)">🗑️ حذف هذا الصنف</button>
     </div>
@@ -3020,8 +3026,9 @@ function saveOrder(id){
   // نحتفظ بحقول type/qty/unitPrice على مستوى الطلب (من أول صنف) لأغراض التوافق مع نسخ سابقة من التطبيق
   items.forEach(it=>(it.addons||[]).forEach(a=>{
     db.addonCatalog = db.addonCatalog || [];
-    const saved = db.addonCatalog.find(x=>x.name===a.name);
-    if(saved) saved.price = a.price; else db.addonCatalog.push({name:a.name, price:a.price});
+    // اسم جديد بس يتضاف للقايمة؛ السعر بيتعدّل من الإعدادات، وتعديل طلب قديم ما يغيّرش القايمة
+    const inOrderBefore = ((db.orders.find(x=>x.id===id)||{}).items||[]).some(p=>(p.addons||[]).some(x=>x.name===a.name));
+    if(!inOrderBefore && !db.addonCatalog.some(x=>x.name===a.name)) db.addonCatalog.push({name:a.name, price:a.price});
   }));
   const legacyType = items.map(it=>(it.qty>1?it.qty+' × ':'')+it.type).join('، ');
 
