@@ -109,12 +109,13 @@
   }
   window.toggleReadyAll = function(){ showAll = !showAll; renderHome(); };
 
-  window.readyRemind = function(id){
+  window.readyRemind = async function(id){
     var o = find(id), c = o && customerById(o.customerId);
     if(!c || !c.phone){ toast('لا يوجد رقم هاتف مسجل لهذا العميل'); return; }
     var phone = String(c.phone).replace(/[^0-9]/g,'');
     if(phone.startsWith('0')) phone = '2'+phone;
     var left = Math.max(0,orderRemaining(o));
+    if(!await confirmRemindAgain(o)) return;
     openWhatsAppChat(phone, readyMessageText(o));
     o.readyNotifiedAt = todayStr(); o.updatedAt = Date.now(); saveDB(); renderHome();
   };

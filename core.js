@@ -1260,6 +1260,16 @@ function readyMessageText(o){
     + (typeof oldDebtNote==='function' ? oldDebtNote(o) : '')
     + '\nفي انتظارك في أقرب وقت يناسبك 🙏';
 }
+// لو اتبعتله رسالة النهاردة نسأل قبل ما نبعت تاني
+async function confirmRemindAgain(o){
+  if(o.readyNotifiedAt!==todayStr()) return true;
+  return appConfirm('الزبون ده اتبعتله رسالة النهاردة. تبعت تاني؟', {okText:'أيوه، ابعت', danger:false});
+}
+function remindedText(o){
+  if(!o.readyNotifiedAt) return '';
+  const days = Math.round((new Date(todayStr()) - new Date(o.readyNotifiedAt))/86400000);
+  return days<=0 ? '📩 اتفكّر النهاردة' : days===1 ? '📩 اتفكّر امبارح' : '📩 آخر تذكير من '+(days===2?'يومين':days.toLocaleString('ar-EG')+(days<=10?' أيام':' يوم'));
+}
 function itemsBreakdownLines(o){
   if(Array.isArray(o.items) && o.items.length){
     return linesWithAddons(o.items).map(it=>`${it.addon?'   ':'- '}${((it.qty||1)>1&&!it.addon?(it.qty+' × '):'')}${it.type}${it.addon&&(it.qty||1)>1?' (×'+it.qty+')':''}: ${((it.qty||1)*(Number(it.unitPrice)||0)).toLocaleString('ar-EG')} ج.م`);

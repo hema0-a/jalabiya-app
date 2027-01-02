@@ -36,6 +36,12 @@
       b.type = 'button'; b.className = 'btn sm accent next-step'; b.textContent = step[1];
       b.addEventListener('click', function(){ window[step[0]](o.id); });
       card.insertBefore(b, row);
+      if(o.status==='جاهز للتسليم' && o.readyNotifiedAt){
+        var rm = document.createElement('div');
+        rm.className = 'money-line';
+        rm.textContent = remindedText(o);
+        card.insertBefore(rm, b);
+      }
       // تفصيل المبلغ فوق الزر علشان يبان الرقم اللي عليه جه منين
       if(orderTotal(o)>0){
         var line = document.createElement('div');

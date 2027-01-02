@@ -114,13 +114,14 @@
   /* ============================================================
      4) إشعار جاهزية واتساب (فردي + جماعي)
      ============================================================ */
-  window.sendReadyPickupReminder = function(orderId){
+  window.sendReadyPickupReminder = async function(orderId){
     var o = db.orders.find(function(x){ return x.id===orderId; });
     if(!o) return;
     var c = customerById(o.customerId);
     if(!c || !c.phone){ toast('لا يوجد رقم هاتف مسجل لهذا العميل'); return; }
     var phone = c.phone.replace(/[^0-9]/g,'');
     if(phone.indexOf('0')===0) phone = '2'+phone;
+    if(!await confirmRemindAgain(o)) return;
     var msg = readyMessageText(o);
     openWhatsAppChat(phone, msg);
     o.readyNotifiedAt = todayStr();
