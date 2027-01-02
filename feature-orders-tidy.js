@@ -36,6 +36,13 @@
       b.type = 'button'; b.className = 'btn sm accent next-step'; b.textContent = step[1];
       b.addEventListener('click', function(){ window[step[0]](o.id); });
       card.insertBefore(b, row);
+      var extras = (o.items||[]).reduce(function(out,it){ return out.concat((it.addons||[]).map(function(a){ return a.name+' ('+it.type+')'; })); }, []);
+      if(extras.length){
+        var ex = document.createElement('div');
+        ex.className = 'money-line';
+        ex.textContent = '➕ '+extras.join('، ');
+        card.insertBefore(ex, b);
+      }
       // تفصيل المبلغ فوق الزر علشان يبان الرقم اللي عليه جه منين
       if(orderTotal(o)>0){
         var line = document.createElement('div');

@@ -31,8 +31,9 @@
   function itemRows(o) {
     if (Array.isArray(o.items) && o.items.length) {
       return o.items.map(function (it) {
-        var q = num(it.qty) || 1, u = num(it.unitPrice);
-        return { type: it.type || '-', qty: q, unit: u, sub: q * u };
+        var q = num(it.qty) || 1, u = itemUnitPrice(it);
+        var extra = (it.addons || []).map(function (a) { return a.name; }).join('، ');
+        return { type: (it.type || '-') + (extra ? ' (+ ' + extra + ')' : ''), qty: q, unit: u, sub: q * u };
       });
     }
     // طلب قديم من غير items: السعر الكلي في fee

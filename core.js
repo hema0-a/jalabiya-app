@@ -1120,7 +1120,7 @@ function renderAll(){
 // إجمالي أجرة الأصناف فقط (من غير مصاريف إضافية ولا رسوم استعجال ولا خصم/ضريبة)
 function orderItemsSum(o){
   if(Array.isArray(o.items) && o.items.length){
-    return o.items.reduce((s,it)=>s+(Number(it.unitPrice)||0)*(Number(it.qty)||1),0);
+    return o.items.reduce((s,it)=>s+itemUnitPrice(it)*(Number(it.qty)||1),0);
   }
   return Number(o.fee)||0;
 }
@@ -1252,7 +1252,7 @@ function orderTypeLabel(o){
 }
 function itemsBreakdownLines(o){
   if(Array.isArray(o.items) && o.items.length){
-    return o.items.map(it=>`- ${((it.qty||1)>1?(it.qty+' × '):'')}${it.type}: ${((it.qty||1)*(Number(it.unitPrice)||0)).toLocaleString('ar-EG')} ج.م`);
+    return linesWithAddons(o.items).map(it=>`${it.addon?'   ':'- '}${((it.qty||1)>1&&!it.addon?(it.qty+' × '):'')}${it.type}${it.addon&&(it.qty||1)>1?' (×'+it.qty+')':''}: ${((it.qty||1)*(Number(it.unitPrice)||0)).toLocaleString('ar-EG')} ج.م`);
   }
   return [`- ${orderTypeLabel(o)}: ${(Number(o.fee)||0).toLocaleString('ar-EG')} ج.م`];
 }
@@ -2458,6 +2458,34 @@ function itemTypeOptionsHtml(matchedId){
   return opts;
 }
 
+/* ---------- إضافات الصنف: كل إضافة ليها اسم وسعر للقطعة الواحدة ---------- */
+function addonsPrice(it){ return ((it&&it.addons)||[]).reduce((s,a)=>s+(Number(a.price)||0),0); }
+function itemUnitPrice(it){ return (Number(it.unitPrice)||0) + addonsPrice(it); }
+// الصنف وتحته سطر لكل إضافة (للإيصال ورسالة الواتساب)
+function linesWithAddons(items){
+  return items.reduce((out,it)=>out.concat([it], (it.addons||[]).map(a=>({type:'+ '+a.name, addon:true, qty:it.qty||1, unitPrice:Number(a.price)||0}))), []);
+}
+function addonRowHtml(a){
+  a = a || {};
+  return `<div class="it-addon" style="display:flex;gap:6px;margin-bottom:6px;">
+    <input class="it-addon-name" placeholder="اسم الإضافة" list="addonList" value="${escapeHtml(a.name||'')}" oninput="onAddonName(this)" style="flex:2;min-width:0;">
+    <input class="it-addon-price" type="number" inputmode="decimal" placeholder="سعر" value="${a.price!==undefined?Number(a.price):''}" oninput="recalcItemsTotal()" style="flex:1;min-width:0;">
+    <button type="button" class="btn sm outline" onclick="this.parentNode.remove();recalcItemsTotal()" aria-label="حذف الإضافة">✕</button></div>`;
+}
+function addAddonRow(btn, a){ btn.closest('.item-row').querySelector('.it-addons').insertAdjacentHTML('beforeend', addonRowHtml(a)); recalcItemsTotal(); }
+// اختيار إضافة محفوظة بيملأ سعرها
+function onAddonName(input){
+  const saved = (db.addonCatalog||[]).find(x=>x.name===input.value.trim());
+  if(saved){ input.parentNode.querySelector('.it-addon-price').value = saved.price; recalcItemsTotal(); }
+}
+function rowAddons(row){
+  return Array.from(row.querySelectorAll('.it-addon')).map(el=>({
+    name: el.querySelector('.it-addon-name').value.trim(),
+    price: Number(el.querySelector('.it-addon-price').value)||0
+  })).filter(a=>a.name || a.price);
+}
+function rowUnitPrice(row){ return (Number(row.querySelector('.it-price').value)||0) + addonsPrice({addons:rowAddons(row)}); }
+
 function itemRowHtml(item){
   item = item || {};
   const qty = item.qty || 1;
@@ -2479,6 +2507,9 @@ function itemRowHtml(item){
         <div class="field"><label>عدد القطع</label><input class="it-qty" type="number" min="1" step="1" value="${qty}" oninput="onItemQtyPriceInput()"></div>
         <div class="field"><label>سعر القطعة (ج.م)</label><input class="it-price" type="number" value="${unitPrice}" oninput="onItemQtyPriceInput()"></div>
       </div>
+      <div class="it-addons">${(item.addons||[]).map(addonRowHtml).join('')}</div>
+      <datalist id="addonList">${(db.addonCatalog||[]).map(a=>`<option value="${escapeHtml(a.name)}">`).join('')}</datalist>
+      <button type="button" class="btn sm outline" style="margin:0 0 8px;" onclick="addAddonRow(this)">➕ إضافة للصنف (سعر للقطعة)</button>
       <button type="button" class="btn sm danger" onclick="removeItemRow(this)">🗑️ حذف هذا الصنف</button>
     </div>
   `;
@@ -2547,7 +2578,7 @@ function recalcItemsTotal(){
   let sum = 0;
   document.querySelectorAll('#itemsContainer .item-row').forEach(row=>{
     const qty = Math.max(1, Number(row.querySelector('.it-qty').value)||1);
-    const price = Number(row.querySelector('.it-price').value)||0;
+    const price = rowUnitPrice(row);
     sum += qty*price;
   });
   const feeField = document.getElementById('f_feeTotal');
@@ -2707,7 +2738,7 @@ function typeWeight(name){
 function orderWeightedTotal(o){
   let plain = 0, weighted = 0;
   (o.items||[]).forEach(i=>{
-    const v = (Number(i.qty)||1) * (Number(i.unitPrice)||0);
+    const v = (Number(i.qty)||1) * itemUnitPrice(i);
     plain += v; weighted += v*typeWeight(i.type);
   });
   return orderTotal(o) * (plain ? weighted/plain : 1);
@@ -2719,7 +2750,7 @@ function formWorkValue(){
     const sel = row.querySelector('.it-type');
     const known = db.garmentTypes.find(g=>sel && g.id===sel.value);
     const name = known ? known.name : ((row.querySelector('.it-custom')||{}).value||'').trim();
-    value += Math.max(1, Number(row.querySelector('.it-qty').value)||1) * (Number(row.querySelector('.it-price').value)||0) * typeWeight(name);
+    value += Math.max(1, Number(row.querySelector('.it-qty').value)||1) * rowUnitPrice(row) * typeWeight(name);
   });
   return value;
 }
@@ -2896,7 +2927,7 @@ function autoSuggestDate(force){
   let itemsSum = 0;
   document.querySelectorAll('#itemsContainer .item-row').forEach(row=>{
     const qty = Math.max(1, Number(row.querySelector('.it-qty').value)||1);
-    const price = Number(row.querySelector('.it-price').value)||0;
+    const price = rowUnitPrice(row);
     itemsSum += qty*price;
   });
   const extra = Number(document.getElementById('f_extra').value)||0;
@@ -2956,7 +2987,9 @@ function saveOrder(id){
     const priceRaw = Number(row.querySelector('.it-price').value);
     if(priceRaw<0){ hasInvalidPrice = true; }
     const unitPrice = Math.max(0, priceRaw||0);
-    if(type){ items.push({type, qty, unitPrice}); }
+    const addons = rowAddons(row);
+    if(addons.some(a=>!a.name || a.price<0)){ hasInvalidPrice = true; }
+    if(type){ items.push(addons.length ? {type, qty, unitPrice, addons} : {type, qty, unitPrice}); }
   });
 
   const dateReceived = document.getElementById('f_dateReceived').value;
@@ -2967,7 +3000,7 @@ function saveOrder(id){
   const urgentFeePercentEl = document.getElementById('f_urgentFeePercent');
   const urgentFeePercent = Math.max(0, Number(urgentFeePercentEl && urgentFeePercentEl.value)||0);
   const status = document.getElementById('f_status').value;
-  const fee = items.reduce((s,it)=>s+it.qty*it.unitPrice,0);
+  const fee = items.reduce((s,it)=>s+it.qty*itemUnitPrice(it),0);
   const discountType = document.getElementById('f_discountType').value;
   const discountValue = Math.max(0, Number(document.getElementById('f_discountValue').value)||0);
   const taxPercent = Math.max(0, Number(document.getElementById('f_taxPercent').value)||0);
@@ -2985,6 +3018,11 @@ function saveOrder(id){
   }
 
   // نحتفظ بحقول type/qty/unitPrice على مستوى الطلب (من أول صنف) لأغراض التوافق مع نسخ سابقة من التطبيق
+  items.forEach(it=>(it.addons||[]).forEach(a=>{
+    db.addonCatalog = db.addonCatalog || [];
+    const saved = db.addonCatalog.find(x=>x.name===a.name);
+    if(saved) saved.price = a.price; else db.addonCatalog.push({name:a.name, price:a.price});
+  }));
   const legacyType = items.map(it=>(it.qty>1?it.qty+' × ':'')+it.type).join('، ');
 
   if(id){
@@ -3441,7 +3479,7 @@ function buildReceiptBodyHtml(orderId, opts){
         </table>
         <table class="items-table">
           <tr><th>${escapeHtml(L.colType)}</th><th>${escapeHtml(L.colQty)}</th><th>${escapeHtml(L.colUnitPrice)}</th><th>${escapeHtml(L.colTotal)}</th></tr>
-          ${(Array.isArray(o.items)&&o.items.length?o.items:[{type:o.type,qty:o.qty||1,unitPrice:o.unitPrice||o.fee||0}]).map(it=>`
+          ${linesWithAddons(Array.isArray(o.items)&&o.items.length?o.items:[{type:o.type,qty:o.qty||1,unitPrice:o.unitPrice||o.fee||0}]).map(it=>`
             <tr>
               <td>${escapeHtml(it.type)}</td>
               <td>${it.qty||1}</td>
@@ -3592,7 +3630,7 @@ async function drawReceiptCanvas(orderId){
   const tax = orderTaxAmount(o);
   const total = orderTotal(o);
   const remaining = orderRemaining(o);
-  const items = (Array.isArray(o.items)&&o.items.length?o.items:[{type:o.type,qty:o.qty||1,unitPrice:o.unitPrice||o.fee||0}]);
+  const items = linesWithAddons(Array.isArray(o.items)&&o.items.length?o.items:[{type:o.type,qty:o.qty||1,unitPrice:o.unitPrice||o.fee||0}]);
 
   const theme = db.theme||{};
   const primary = theme.primary || '#1F6D57';

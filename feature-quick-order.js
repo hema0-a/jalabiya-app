@@ -57,7 +57,7 @@
     var msg = '✅ عميل مسجل: '+c.name;
     if(last && !st.items.length){
       st.items = (last.items||[]).filter(function(i){ return typeByName(i.type); })
-        .map(function(i){ return {name:i.type, qty:Number(i.qty)||1, price:Number(i.unitPrice)||0}; });
+        .map(function(i){ return {name:i.type, qty:Number(i.qty)||1, price:Number(i.unitPrice)||0, addons:(i.addons||[]).slice()}; });
       if(st.items.length){ msg += ' — جبنا أصناف آخر طلب، راجعها'; renderItems(); }
     }
     if(last && last.dateReceived && (new Date(todayStr())-new Date(last.dateReceived))/86400000 > 365) msg += ' ⚠️ آخر طلب من أكتر من سنة، خد المقاس من جديد';
@@ -97,7 +97,7 @@
     if(!date || date<todayStr()){ toast('راجع موعد التسليم'); return; }
     // نفس حساب الإجمالي اللي هيتحفظ بيه الطلب، قبل ما نضيف أي عميل
     var feeEl = db.urgentFeeDefaultPercent;
-    var total = orderTotal({items: items.map(function(i){ return {qty:i.qty, unitPrice:i.price}; }), urgent:urgent, urgentFeePercent: urgent ? Number(feeEl)||0 : 0});
+    var total = orderTotal({items: items.map(function(i){ return {qty:i.qty, unitPrice:i.price, addons:i.addons}; }), urgent:urgent, urgentFeePercent: urgent ? Number(feeEl)||0 : 0});
     if(Number(paid)<0){ toast('العربون لا يمكن أن يكون رقماً سالباً'); return; }
     if(Number(paid)>total){ toast('العربون أكبر من إجمالي الطلب ('+n(total)+' ج.م)'); return; }
     if(!c){
@@ -114,6 +114,7 @@
       sel.value = typeByName(item.name).id; onItemTypeChange(sel);
       row.querySelector('.it-qty').value = item.qty;
       row.querySelector('.it-price').value = item.price;
+      (item.addons||[]).forEach(function(a){ addAddonRow(sel, a); });
     });
     if(urgent){ el('f_urgent').checked = true; onUrgentToggle(); }
     el('f_dateDelivery').value = date;

@@ -46,7 +46,7 @@ function orderTotalServer(o) {
   let subtotal;
   if (Array.isArray(o.items) && o.items.length) {
     const itemsSum = o.items.reduce(
-      (s, it) => s + (Number(it.unitPrice) || 0) * (Number(it.qty) || 1), 0
+      (s, it) => s + ((Number(it.unitPrice) || 0) + (it.addons || []).reduce((t, a) => t + (Number(a.price) || 0), 0)) * (Number(it.qty) || 1), 0
     );
     subtotal = itemsSum + (Number(o.extra) || 0);
   } else {
