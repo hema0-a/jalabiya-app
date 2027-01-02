@@ -1246,7 +1246,7 @@ function stopOrderWork(orderId){
 }
 function orderTypeLabel(o){
   if(Array.isArray(o.items) && o.items.length){
-    return o.items.map(it=> ((it.qty||1)>1 ? (it.qty+' × ') : '') + (it.type||'')).join('، ');
+    return o.items.map(it=> ((it.qty||1)>1 ? (it.qty+' × ') : '') + (it.type||'') + ((it.addons||[]).length ? ' (+ '+it.addons.map(a=>a.name).join('، ')+')' : '')).join('، ');
   }
   return (o.qty && o.qty>1) ? (o.qty+' × '+(o.type||'')) : (o.type||'');
 }
